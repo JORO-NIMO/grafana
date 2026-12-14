@@ -173,6 +173,12 @@ impl LocalRecorder {
     }
 }
 
+impl Default for LocalRecorder {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

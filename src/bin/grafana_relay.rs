@@ -19,7 +19,10 @@ fn main() {
     println!("=================================================================");
     println!(" Grafana Stateless SFU Relay Server (Rust Edition v1.2.0)         ");
     println!(" Zero Cloud Storage | Memory Packet Forwarder | Ephemeral Mesh  ");
-    println!(" Listening on UDP port: {}                                      ", port);
+    println!(
+        " Listening on UDP port: {}                                      ",
+        port
+    );
     println!("=================================================================\n");
 
     let mut relay = StatelessSfuRelay::new(port);

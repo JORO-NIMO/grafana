@@ -22,7 +22,8 @@ pub struct SmtpConfig {
 
 impl Default for SmtpConfig {
     fn default() -> Self {
-        let host = std::env::var("SMTP_HOST").unwrap_or_else(|_| "mail.safespaceshub.com".to_string());
+        let host =
+            std::env::var("SMTP_HOST").unwrap_or_else(|_| "mail.safespaceshub.com".to_string());
         let port = std::env::var("SMTP_PORT")
             .ok()
             .and_then(|p| p.parse().ok())
@@ -34,8 +35,8 @@ impl Default for SmtpConfig {
         let sender_email = std::env::var("SMTP_FROM")
             .or_else(|_| std::env::var("SMTP_SENDER"))
             .unwrap_or_else(|_| "grafana@safespaceshub.com".to_string());
-        let sender_name = std::env::var("SMTP_NAME")
-            .unwrap_or_else(|_| "Safe Spaces Grafana".to_string());
+        let sender_name =
+            std::env::var("SMTP_NAME").unwrap_or_else(|_| "Safe Spaces Grafana".to_string());
         let is_configured = !username.is_empty();
 
         Self {
@@ -103,12 +104,16 @@ impl SmtpClient {
         ];
         let month = months[(m - 1) as usize];
 
-        format!("{}, {:02} {} {} {:02}:{:02}:{:02} +0000", wday, d, month, y, hour, minute, second)
+        format!(
+            "{}, {:02} {} {} {:02}:{:02}:{:02} +0000",
+            wday, d, month, y, hour, minute, second
+        )
     }
 
     /// Base64 encoder without external dependencies.
     pub fn base64_encode(input: &str) -> String {
-        const B64_CHARS: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        const B64_CHARS: &[u8] =
+            b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
         let bytes = input.as_bytes();
         let mut result = String::new();
         let mut i = 0;
@@ -185,11 +190,19 @@ impl SmtpClient {
 
     /// Dispatch tamper-evident email invitation to attendee.
     /// Attempt STARTTLS / SMTPS delivery using system curl bridge.
-    pub fn dispatch_with_curl(&self, recipient_email: &str, raw_email: &str) -> Result<String, String> {
-        use std::process::Command;
+    pub fn dispatch_with_curl(
+        &self,
+        recipient_email: &str,
+        raw_email: &str,
+    ) -> Result<String, String> {
         use std::io::Write;
+        use std::process::Command;
 
-        let scheme = if self.config.port == 465 { "smtps" } else { "smtp" };
+        let scheme = if self.config.port == 465 {
+            "smtps"
+        } else {
+            "smtp"
+        };
         let url = format!("{}://{}:{}", scheme, self.config.host, self.config.port);
 
         let temp_dir = std::env::temp_dir();
@@ -217,7 +230,8 @@ impl SmtpClient {
         cmd.arg("--max-time").arg("10");
 
         if !self.config.username.is_empty() {
-            cmd.arg("--user").arg(format!("{}:{}", self.config.username, self.config.password));
+            cmd.arg("--user")
+                .arg(format!("{}:{}", self.config.username, self.config.password));
         }
 
         let output = match cmd.output() {
@@ -232,10 +246,18 @@ impl SmtpClient {
 
         if output.status.success() {
             let stdout = String::from_utf8_lossy(&output.stdout).to_string();
-            Ok(format!("TLS SMTP transmission successful via {}: {}", url, stdout.trim()))
+            Ok(format!(
+                "TLS SMTP transmission successful via {}: {}",
+                url,
+                stdout.trim()
+            ))
         } else {
             let stderr = String::from_utf8_lossy(&output.stderr).to_string();
-            Err(format!("TLS SMTP exit code {}: {}", output.status.code().unwrap_or(-1), stderr.trim()))
+            Err(format!(
+                "TLS SMTP exit code {}: {}",
+                output.status.code().unwrap_or(-1),
+                stderr.trim()
+            ))
         }
     }
 
@@ -262,7 +284,10 @@ impl SmtpClient {
             }
         };
 
-        log.push_str(&format!("Resolved IP: {}\nAttempting TCP connection...\n", resolved));
+        log.push_str(&format!(
+            "Resolved IP: {}\nAttempting TCP connection...\n",
+            resolved
+        ));
         match TcpStream::connect_timeout(&resolved, Duration::from_secs(4)) {
             Ok(mut stream) => {
                 log.push_str("TCP connection established successfully.\n");
@@ -323,7 +348,10 @@ impl SmtpClient {
         let mut stream = match TcpStream::connect_timeout(&resolved, Duration::from_secs(4)) {
             Ok(s) => s,
             Err(e) => {
-                log.push_str(&format!("Connection failed: Unable to reach SMTP host ({})\n", e));
+                log.push_str(&format!(
+                    "Connection failed: Unable to reach SMTP host ({})\n",
+                    e
+                ));
                 return (Err(GrafanaError::Network), log);
             }
         };
@@ -350,7 +378,10 @@ impl SmtpClient {
                     return (Ok(()), log);
                 }
                 Err(err) => {
-                    log.push_str(&format!("TLS bridge note: {}. Proceeding to direct RFC 5321 stream...\n", err));
+                    log.push_str(&format!(
+                        "TLS bridge note: {}. Proceeding to direct RFC 5321 stream...\n",
+                        err
+                    ));
                 }
             }
         }
@@ -416,14 +447,22 @@ impl SmtpClient {
                 };
 
                 if pass_code != 235 {
-                    log.push_str(&format!("Authentication Failed (Code: {} - {})\n", pass_code, pass_resp.trim()));
+                    log.push_str(&format!(
+                        "Authentication Failed (Code: {} - {})\n",
+                        pass_code,
+                        pass_resp.trim()
+                    ));
                     if pass_resp.contains("STARTTLS") || pass_code == 530 {
                         log.push_str("Notice: Public mail providers require STARTTLS. For production self-hosting, point Grafana to your domain's local/private SMTP gateway (e.g. Stalwart/Postfix on port 25/587).\n");
                     }
                     return (Err(GrafanaError::Unauthorized), log);
                 }
             } else if auth_code == 530 || auth_resp.contains("STARTTLS") {
-                log.push_str(&format!("STARTTLS Required (Code: {}): {}\n", auth_code, auth_resp.trim()));
+                log.push_str(&format!(
+                    "STARTTLS Required (Code: {}): {}\n",
+                    auth_code,
+                    auth_resp.trim()
+                ));
                 log.push_str("Tip: Use your domain's self-hosted SMTP relay (e.g. localhost:25, postfix, or stalwart) for direct zero-friction delivery.\n");
                 return (Err(GrafanaError::Unauthorized), log);
             }
@@ -437,7 +476,11 @@ impl SmtpClient {
             Err(e) => return (Err(e), log),
         };
         if code != 250 {
-            log.push_str(&format!("MAIL FROM rejected (Code: {} - {})\n", code, mf_resp.trim()));
+            log.push_str(&format!(
+                "MAIL FROM rejected (Code: {} - {})\n",
+                code,
+                mf_resp.trim()
+            ));
             return (Err(GrafanaError::Network), log);
         }
 
@@ -449,7 +492,11 @@ impl SmtpClient {
             Err(e) => return (Err(e), log),
         };
         if code != 250 {
-            log.push_str(&format!("RCPT TO rejected (Code: {} - {})\n", code, rcpt_resp.trim()));
+            log.push_str(&format!(
+                "RCPT TO rejected (Code: {} - {})\n",
+                code,
+                rcpt_resp.trim()
+            ));
             return (Err(GrafanaError::Network), log);
         }
 
@@ -460,7 +507,11 @@ impl SmtpClient {
             Err(e) => return (Err(e), log),
         };
         if code != 354 {
-            log.push_str(&format!("DATA rejected (Code: {} - {})\n", code, data_resp.trim()));
+            log.push_str(&format!(
+                "DATA rejected (Code: {} - {})\n",
+                code,
+                data_resp.trim()
+            ));
             return (Err(GrafanaError::Network), log);
         }
 
@@ -475,7 +526,12 @@ impl SmtpClient {
             .unwrap_or(12345);
 
         let date_str = Self::format_rfc2822_date(now_sec);
-        let msg_id = format!("<grafana.{}.{}@{}>", now_sec, now_ms % 90000 + 10000, sender_domain);
+        let msg_id = format!(
+            "<grafana.{}.{}@{}>",
+            now_sec,
+            now_ms % 90000 + 10000,
+            sender_domain
+        );
 
         let body = format!(
             "From: \"{}\" <{}>\r\n\
@@ -541,8 +597,17 @@ impl SmtpClient {
         let _ = stream.write_all(b"QUIT\r\n");
         let _ = Self::read_smtp_response(&mut stream);
 
-        log.push_str(&format!("SUCCESS: Secure invite sent to {}\n", recipient_email));
+        log.push_str(&format!(
+            "SUCCESS: Secure invite sent to {}\n",
+            recipient_email
+        ));
         (Ok(()), log)
+    }
+}
+
+impl Default for SmtpClient {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -577,8 +642,10 @@ mod tests {
     #[test]
     fn test_smtp_config_masking() {
         let mut client = SmtpClient::new();
-        let mut cfg = SmtpConfig::default();
-        cfg.password = "my_secret_token".to_string();
+        let cfg = SmtpConfig {
+            password: "my_secret_token".to_string(),
+            ..SmtpConfig::default()
+        };
         client.setup(cfg);
 
         let masked = client.get_masked_config();
@@ -589,7 +656,13 @@ mod tests {
     #[test]
     fn test_invalid_email_rejected_early() {
         let client = SmtpClient::new();
-        let (res, log) = client.send_invite("invalid-email-no-at", "User", "room-1", "http://localhost", "note");
+        let (res, log) = client.send_invite(
+            "invalid-email-no-at",
+            "User",
+            "room-1",
+            "http://localhost",
+            "note",
+        );
         assert_eq!(res.unwrap_err(), GrafanaError::InvalidParam);
         assert!(log.contains("ERROR: Invalid recipient email"));
     }

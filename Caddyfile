@@ -18,7 +18,8 @@ grafana.safespaceshub.com {
     }
 
     # Proxy to Grafana High-Performance Pure-Rust Engine
-    reverse_proxy 127.0.0.1:7878 {
+    # Defaults to 127.0.0.1:7878 on host; set GRAFANA_UPSTREAM=grafana:7878 in Docker Compose
+    reverse_proxy {$GRAFANA_UPSTREAM:127.0.0.1:7878} {
         header_up Host {host}
         header_up X-Real-IP {remote_host}
         header_up X-Forwarded-For {remote_host}

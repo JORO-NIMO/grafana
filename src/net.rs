@@ -46,7 +46,8 @@ impl NetTransport {
 
         // Bind ephemeral local UDP port (0)
         let sock = UdpSocket::bind("0.0.0.0:0").map_err(|_| GrafanaError::Socket)?;
-        sock.set_nonblocking(true).map_err(|_| GrafanaError::Socket)?;
+        sock.set_nonblocking(true)
+            .map_err(|_| GrafanaError::Socket)?;
         let _ = sock.set_broadcast(true);
 
         self.local_port = sock.local_addr().map(|a| a.port()).unwrap_or(0);
@@ -80,7 +81,7 @@ impl NetTransport {
             .unwrap_or(0);
 
         if payload_len > max_chunk_payload {
-            let total_chunks = ((payload_len + max_chunk_payload - 1) / max_chunk_payload) as u16;
+            let total_chunks = payload_len.div_ceil(max_chunk_payload) as u16;
 
             for c in 0..total_chunks {
                 let start = (c as usize) * max_chunk_payload;
@@ -98,10 +99,12 @@ impl NetTransport {
                     now_ms,
                     room_id,
                     sender_id,
-                    this_chunk_len,
-                    c,
-                    total_chunks,
-                    checksum,
+                    PacketChunk {
+                        payload_len: this_chunk_len,
+                        chunk_idx: c,
+                        total_chunks,
+                        checksum,
+                    },
                 );
 
                 let mut packet = vec![0u8; GRAFANA_HEADER_SIZE + chunk_slice.len()];
@@ -127,10 +130,12 @@ impl NetTransport {
                 now_ms,
                 room_id,
                 sender_id,
-                payload_len as u16,
-                0,
-                1,
-                checksum,
+                PacketChunk {
+                    payload_len: payload_len as u16,
+                    chunk_idx: 0,
+                    total_chunks: 1,
+                    checksum,
+                },
             );
 
             let mut packet = vec![0u8; GRAFANA_HEADER_SIZE + payload.len()];
@@ -174,5 +179,11 @@ impl NetTransport {
         }
 
         Some((hdr, payload, src))
+    }
+}
+
+impl Default for NetTransport {
+    fn default() -> Self {
+        Self::new()
     }
 }

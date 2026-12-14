@@ -10,9 +10,12 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:7878:7878"
+      - "8765:8765/udp"
       - "50000-50100:50000-50100/udp"
     environment:
       - RUST_LOG=info
+      - GRAFANA_PORT=7878
+      - GRAFANA_SFU_PORT=8765
       - GRAFANA_PUBLIC_URL=https://grafana.safespaceshub.com
       - GRAFANA_DOMAIN=grafana.safespaceshub.com
       - SMTP_HOST=stalwart
@@ -20,6 +23,7 @@ services:
       - SMTP_FROM=grafana@safespaceshub.com
       - SMTP_NAME=Safe Spaces AI Innovation Hub
       - FILEFRAN_URL=https://filefran.safespaceshub.com/api/v1/vault/sync
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in your environment or .env file before starting Grafana}
     volumes:
       - ./data:/app/data
     networks:
@@ -57,6 +61,8 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./caddy-data:/data
       - ./caddy-config:/config
+    environment:
+      - GRAFANA_UPSTREAM=grafana:7878
     depends_on:
       - grafana
     networks:

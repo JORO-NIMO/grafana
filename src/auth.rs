@@ -32,7 +32,8 @@ const K: [u32; 64] = [
 
 pub fn sha256_hex(data: &[u8]) -> String {
     let mut h: [u32; 8] = [
-        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+        0x5be0cd19,
     ];
 
     let bit_len = (data.len() as u64) * 8;
@@ -43,7 +44,10 @@ pub fn sha256_hex(data: &[u8]) -> String {
     }
     msg.extend_from_slice(&bit_len.to_be_bytes());
 
-    for chunk in msg.chunks_exact(64) {
+    let (chunks, []) = msg.as_chunks::<64>() else {
+        unreachable!("SHA-256 padding must produce complete 64-byte chunks");
+    };
+    for chunk in chunks {
         let mut w = [0u32; 64];
         for i in 0..16 {
             w[i] = u32::from_be_bytes([
@@ -154,11 +158,19 @@ pub struct BackupAuditEntry {
     pub timestamp: u64,
 }
 
+#[derive(Debug, Clone)]
+struct SessionRecord {
+    email: String,
+    expires_at: u64,
+}
+
+const DEFAULT_SESSION_TTL_SECONDS: u64 = 8 * 60 * 60;
+
 pub struct AuthRegistry {
     pub vault_path: Option<String>,
-    users: HashMap<String, UserAccount>,     // Key: lowercase email
-    usernames: HashMap<String, String>,     // Key: lowercase username -> lowercase email
-    sessions: HashMap<String, String>,      // Key: session_token -> lowercase email
+    users: HashMap<String, UserAccount>, // Key: lowercase email
+    usernames: HashMap<String, String>,  // Key: lowercase username -> lowercase email
+    sessions: HashMap<String, SessionRecord>, // Key: opaque session token
     backup_logs: Vec<BackupAuditEntry>,
 }
 
@@ -187,33 +199,40 @@ impl AuthRegistry {
         // Attempt to load existing ledger from disk
         let loaded = reg.load_from_disk().unwrap_or(0);
 
-        // If no records found on disk, seed initial administrator account
+        // An administrator is seeded only when its credential is supplied explicitly.
+        // This prevents a new production instance from acquiring a known password.
         if loaded == 0 {
-            let admin_email = "admin@safespaceshub.com".to_string();
-            let admin_user = "admin".to_string();
-            let admin_pass = std::env::var("ADMIN_PASSWORD").unwrap_or_else(|_| "SafeSpaces2026!".to_string());
-            let salt = generate_salt();
-            let pass_hash = hash_password_salted(&admin_pass, &salt);
+            if let Ok(admin_password) = std::env::var("ADMIN_PASSWORD") {
+                let admin_pass = admin_password.trim();
+                if !admin_pass.is_empty() {
+                    let admin_email = "admin@safespaceshub.com".to_string();
+                    let admin_user = "admin".to_string();
+                    let salt = generate_salt();
+                    let pass_hash = hash_password_salted(admin_pass, &salt);
 
-            let admin_account = UserAccount {
-                username: admin_user.clone(),
-                email: admin_email.clone(),
-                salt,
-                password_hash: pass_hash,
-                is_verified: true,
-                verification_code: "000000".to_string(),
-                verification_expires: u64::MAX,
-                is_admin: true,
-                created_at: Self::now_secs(),
-                allow_cloud_sync: true,
-                sync_destination: "https://filefran.safespaceshub.com".to_string(),
-                backup_data: Some(r#"{"source":"initial_admin","opt_in":true}"#.to_string()),
-                last_sync_at: Self::now_secs(),
-            };
+                    let admin_account = UserAccount {
+                        username: admin_user.clone(),
+                        email: admin_email.clone(),
+                        salt,
+                        password_hash: pass_hash,
+                        is_verified: true,
+                        verification_code: "000000".to_string(),
+                        verification_expires: u64::MAX,
+                        is_admin: true,
+                        created_at: Self::now_secs(),
+                        allow_cloud_sync: true,
+                        sync_destination: "https://filefran.safespaceshub.com".to_string(),
+                        backup_data: Some(
+                            r#"{"source":"initial_admin","opt_in":true}"#.to_string(),
+                        ),
+                        last_sync_at: Self::now_secs(),
+                    };
 
-            reg.users.insert(admin_email.clone(), admin_account);
-            reg.usernames.insert(admin_user, admin_email);
-            let _ = reg.save_to_disk();
+                    reg.users.insert(admin_email.clone(), admin_account);
+                    reg.usernames.insert(admin_user, admin_email);
+                    let _ = reg.save_to_disk();
+                }
+            }
         }
 
         reg
@@ -235,15 +254,51 @@ impl AuthRegistry {
         code.to_string()
     }
 
+    fn session_ttl_seconds() -> u64 {
+        std::env::var("GRAFANA_SESSION_TTL_SECONDS")
+            .ok()
+            .and_then(|value| value.parse::<u64>().ok())
+            .filter(|seconds| (60..=604_800).contains(seconds))
+            .unwrap_or(DEFAULT_SESSION_TTL_SECONDS)
+    }
+
     fn generate_token(email: &str) -> String {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or_default();
+        let seed = format!(
+            "{}:{}:{}:{}",
+            email,
+            now,
+            std::process::id(),
+            generate_salt()
+        );
+        format!("tok_{}", sha256_hex(seed.as_bytes()))
+    }
+
+    fn create_session(&mut self, email: &str) -> (String, u64) {
         let now = Self::now_secs();
-        let seed = format!("{}:{}:{}", email, now, Self::generate_code());
-        let hash = sha256_hex(seed.as_bytes());
-        format!("tok_{}", &hash[..32])
+        self.sessions.retain(|_, s| s.expires_at > now);
+        let expires_at = now.saturating_add(Self::session_ttl_seconds());
+        let token = Self::generate_token(email);
+        self.sessions.insert(
+            token.clone(),
+            SessionRecord {
+                email: email.to_string(),
+                expires_at,
+            },
+        );
+        (token, expires_at)
     }
 
     /// Register a new user with cryptographic salt and sha256 hashing.
-    pub fn register(&mut self, username: &str, email: &str, password: &str) -> GrafanaResult<(String, String)> {
+    pub fn register(
+        &mut self,
+        username: &str,
+        email: &str,
+        password: &str,
+    ) -> GrafanaResult<(String, String)> {
         let u_clean = username.trim().to_string();
         let e_clean = email.trim().to_lowercase();
         let p_clean = password.trim();
@@ -258,7 +313,8 @@ impl AuthRegistry {
             return Err(GrafanaError::InvalidParam);
         }
 
-        if self.users.contains_key(&e_clean) || self.usernames.contains_key(&u_clean.to_lowercase()) {
+        if self.users.contains_key(&e_clean) || self.usernames.contains_key(&u_clean.to_lowercase())
+        {
             return Err(GrafanaError::InvalidParam);
         }
 
@@ -283,7 +339,8 @@ impl AuthRegistry {
             last_sync_at: 0,
         };
 
-        self.usernames.insert(u_clean.to_lowercase(), e_clean.clone());
+        self.usernames
+            .insert(u_clean.to_lowercase(), e_clean.clone());
         self.users.insert(e_clean.clone(), account);
         let _ = self.save_to_disk();
 
@@ -291,13 +348,20 @@ impl AuthRegistry {
     }
 
     /// Confirm email using the 6-digit verification code.
-    pub fn verify_email(&mut self, email: &str, code: &str) -> GrafanaResult<(String, UserAccount)> {
+    pub fn verify_email(
+        &mut self,
+        email: &str,
+        code: &str,
+    ) -> GrafanaResult<(String, UserAccount)> {
         let e_clean = email.trim().to_lowercase();
         let c_clean = code.trim();
         let now = Self::now_secs();
 
         let user_clone = {
-            let user = self.users.get_mut(&e_clean).ok_or(GrafanaError::PeerNotFound)?;
+            let user = self
+                .users
+                .get_mut(&e_clean)
+                .ok_or(GrafanaError::PeerNotFound)?;
             if user.verification_code != c_clean {
                 return Err(GrafanaError::InvalidParam);
             }
@@ -308,21 +372,27 @@ impl AuthRegistry {
             user.clone()
         };
 
-        let token = Self::generate_token(&e_clean);
-        self.sessions.insert(token.clone(), e_clean);
+        let (token, _) = self.create_session(&e_clean);
         let _ = self.save_to_disk();
 
         Ok((token, user_clone))
     }
 
     /// Login via username or email + password. Returns session token if verified.
-    pub fn login(&mut self, identifier: &str, password: &str) -> GrafanaResult<(String, UserAccount)> {
+    pub fn login(
+        &mut self,
+        identifier: &str,
+        password: &str,
+    ) -> GrafanaResult<(String, UserAccount)> {
         let id_clean = identifier.trim().to_lowercase();
 
         let email = if id_clean.contains('@') {
             id_clean
         } else {
-            self.usernames.get(&id_clean).cloned().ok_or(GrafanaError::PeerNotFound)?
+            self.usernames
+                .get(&id_clean)
+                .cloned()
+                .ok_or(GrafanaError::PeerNotFound)?
         };
 
         let user = self.users.get(&email).ok_or(GrafanaError::PeerNotFound)?;
@@ -342,15 +412,23 @@ impl AuthRegistry {
             return Err(GrafanaError::ConsensusRejected);
         }
 
-        let token = Self::generate_token(&email);
-        self.sessions.insert(token.clone(), email);
+        let user_clone = user.clone();
+        let (token, _) = self.create_session(&email);
 
-        Ok((token, user.clone()))
+        Ok((token, user_clone))
     }
 
     pub fn get_user_by_token(&self, token: &str) -> Option<UserAccount> {
-        let email = self.sessions.get(token.trim())?;
-        self.users.get(email).cloned()
+        let session = self.sessions.get(token.trim())?;
+        if session.expires_at <= Self::now_secs() {
+            return None;
+        }
+        self.users.get(&session.email).cloned()
+    }
+
+    pub fn session_expires_at(&self, token: &str) -> Option<u64> {
+        let session = self.sessions.get(token.trim())?;
+        (session.expires_at > Self::now_secs()).then_some(session.expires_at)
     }
 
     pub fn logout(&mut self, token: &str) {
@@ -358,13 +436,21 @@ impl AuthRegistry {
     }
 
     /// Update voluntary cloud sync preference & backup payload for `filefran.safespaceshub.com`.
-    pub fn update_cloud_sync(&mut self, email: &str, allow_sync: bool, backup_payload: Option<&str>) -> GrafanaResult<()> {
+    pub fn update_cloud_sync(
+        &mut self,
+        email: &str,
+        allow_sync: bool,
+        backup_payload: Option<&str>,
+    ) -> GrafanaResult<()> {
         let e_clean = email.trim().to_lowercase();
         let now = Self::now_secs();
         let mut audit_log_entry = None;
 
         {
-            let user = self.users.get_mut(&e_clean).ok_or(GrafanaError::PeerNotFound)?;
+            let user = self
+                .users
+                .get_mut(&e_clean)
+                .ok_or(GrafanaError::PeerNotFound)?;
             user.allow_cloud_sync = allow_sync;
             if allow_sync {
                 if let Some(payload) = backup_payload {
@@ -506,15 +592,29 @@ impl AuthRegistry {
                         Some(h) => h,
                         None => continue,
                     };
-                    let is_verified = extract_field_str(&obj, "is_verified").map(|v| v == "true").unwrap_or(false);
-                    let verification_code = extract_field_str(&obj, "verification_code").unwrap_or_default();
-                    let verification_expires = extract_field_str(&obj, "verification_expires").and_then(|v| v.parse().ok()).unwrap_or(0);
-                    let is_admin = extract_field_str(&obj, "is_admin").map(|v| v == "true").unwrap_or(false);
-                    let created_at = extract_field_str(&obj, "created_at").and_then(|v| v.parse().ok()).unwrap_or(0);
-                    let allow_cloud_sync = extract_field_str(&obj, "allow_cloud_sync").map(|v| v == "true").unwrap_or(false);
-                    let sync_destination = extract_field_str(&obj, "sync_destination").unwrap_or_else(|| "https://filefran.safespaceshub.com".to_string());
+                    let is_verified = extract_field_str(&obj, "is_verified")
+                        .map(|v| v == "true")
+                        .unwrap_or(false);
+                    let verification_code =
+                        extract_field_str(&obj, "verification_code").unwrap_or_default();
+                    let verification_expires = extract_field_str(&obj, "verification_expires")
+                        .and_then(|v| v.parse().ok())
+                        .unwrap_or(0);
+                    let is_admin = extract_field_str(&obj, "is_admin")
+                        .map(|v| v == "true")
+                        .unwrap_or(false);
+                    let created_at = extract_field_str(&obj, "created_at")
+                        .and_then(|v| v.parse().ok())
+                        .unwrap_or(0);
+                    let allow_cloud_sync = extract_field_str(&obj, "allow_cloud_sync")
+                        .map(|v| v == "true")
+                        .unwrap_or(false);
+                    let sync_destination = extract_field_str(&obj, "sync_destination")
+                        .unwrap_or_else(|| "https://filefran.safespaceshub.com".to_string());
                     let backup_data = extract_field_str(&obj, "backup_data");
-                    let last_sync_at = extract_field_str(&obj, "last_sync_at").and_then(|v| v.parse().ok()).unwrap_or(0);
+                    let last_sync_at = extract_field_str(&obj, "last_sync_at")
+                        .and_then(|v| v.parse().ok())
+                        .unwrap_or(0);
 
                     let account = UserAccount {
                         username: username.clone(),
@@ -532,7 +632,8 @@ impl AuthRegistry {
                         last_sync_at,
                     };
 
-                    self.usernames.insert(username.to_lowercase(), email.clone());
+                    self.usernames
+                        .insert(username.to_lowercase(), email.clone());
                     self.users.insert(email, account);
                     count += 1;
                 }
@@ -618,8 +719,7 @@ fn extract_field_str(json: &str, field: &str) -> Option<String> {
     let colon_idx = after_key.find(':')?;
     let val_part = after_key[colon_idx + 1..].trim_start();
 
-    if val_part.starts_with('"') {
-        let rest = &val_part[1..];
+    if let Some(rest) = val_part.strip_prefix('"') {
         let mut escaped = false;
         let mut end_idx = None;
         for (i, c) in rest.char_indices() {
@@ -714,7 +814,9 @@ mod tests {
         let mut reg = AuthRegistry::with_vault_path(None);
 
         // 1. Register
-        let (email, code) = reg.register("testuser", "test@domain.com", "secret123").unwrap();
+        let (email, code) = reg
+            .register("testuser", "test@domain.com", "secret123")
+            .unwrap();
         assert_eq!(email, "test@domain.com");
         assert_eq!(code.len(), 6);
 
@@ -733,7 +835,8 @@ mod tests {
         assert!(tok2.starts_with("tok_"));
 
         // 5. Cloud sync opt-in test
-        reg.update_cloud_sync("test@domain.com", true, Some(r#"{"history":["call1"]}"#)).unwrap();
+        reg.update_cloud_sync("test@domain.com", true, Some(r#"{"history":["call1"]}"#))
+            .unwrap();
         let u = reg.get_user_by_token(&tok2).unwrap();
         assert!(u.allow_cloud_sync);
         assert!(u.backup_data.is_some());
@@ -746,9 +849,21 @@ mod tests {
 
         // 1. Create registry with test vault path
         let mut reg1 = AuthRegistry::with_vault_path(Some(test_vault_path.clone()));
-        let (_, code) = reg1.register("persistent_user", "persist@safespaceshub.com", "MyPassword99").unwrap();
-        reg1.verify_email("persist@safespaceshub.com", &code).unwrap();
-        reg1.update_cloud_sync("persist@safespaceshub.com", true, Some(r#"{"preferences":{"mute_on_join":true}}"#)).unwrap();
+        let (_, code) = reg1
+            .register(
+                "persistent_user",
+                "persist@safespaceshub.com",
+                "MyPassword99",
+            )
+            .unwrap();
+        reg1.verify_email("persist@safespaceshub.com", &code)
+            .unwrap();
+        reg1.update_cloud_sync(
+            "persist@safespaceshub.com",
+            true,
+            Some(r#"{"preferences":{"mute_on_join":true}}"#),
+        )
+        .unwrap();
         reg1.save_to_disk().unwrap();
 
         // 2. Create second fresh registry pointing to the same file

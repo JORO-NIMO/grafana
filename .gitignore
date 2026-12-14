@@ -1,9 +1,14 @@
 /target/
+/data/*.json
+/data/*.tmp
+__pycache__/
+*.pyc
 *.wav
 *.rec
 *.mp4
 *.log
 .DS_Store
+.env
 Thumbs.db
 scratch/
 safespaces_footer.html

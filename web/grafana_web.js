@@ -220,7 +220,14 @@ class GrafanaWebClient {
     this.faceCamPos = { x: 30, y: 30, width: 220, height: 140 };
     this.compositeAnimId = null;
 
-    // Identity, profile, and admission state
+    // Identity, profile, room, and admission state
+    const urlParams = new URLSearchParams(window.location.search);
+    const roomFromUrl = (urlParams.get('room') || '').trim();
+    this.currentRoom = roomFromUrl || localStorage.getItem('Grafana_room_name') || 'Grafana-Secure-Room';
+    if (roomFromUrl) {
+      localStorage.setItem('Grafana_room_name', roomFromUrl);
+    }
+
     this.myPeerId = sessionStorage.getItem('Grafana_peer_id') || ('web_' + Math.random().toString(36).substring(2, 8));
     sessionStorage.setItem('Grafana_peer_id', this.myPeerId);
     this.myDisplayName = localStorage.getItem('Grafana_display_name') || sessionStorage.getItem('Grafana_display_name') || ('User ' + this.myPeerId.substring(4));
@@ -377,8 +384,35 @@ class GrafanaWebClient {
   // =========================================================================
   // PROFILE & CUSTOM AVATAR MANAGEMENT
   // =========================================================================
+  updateRoomDisplay(roomName) {
+    if (roomName && roomName.trim()) {
+      this.currentRoom = roomName.trim();
+      localStorage.setItem('Grafana_room_name', this.currentRoom);
+    }
+    const headerRoom = document.getElementById('room-name-display');
+    if (headerRoom) headerRoom.textContent = this.currentRoom;
+    if (this.landingRoomName && document.activeElement !== this.landingRoomName) {
+      this.landingRoomName.value = this.currentRoom;
+    }
+  }
+
+  async broadcastProfileUpdate() {
+    try {
+      await fetch('/api/peers/profile', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          peer_id: this.myPeerId,
+          name: this.myDisplayName,
+          avatar: this.myAvatar
+        })
+      });
+    } catch (_) { }
+  }
+
   initProfile() {
     this.updateSelfDisplay();
+    this.updateRoomDisplay(this.currentRoom);
 
     if (this.landingDisplayName) {
       this.landingDisplayName.value = this.myDisplayName;
@@ -389,6 +423,23 @@ class GrafanaWebClient {
           localStorage.setItem('Grafana_display_name', val);
           this.updateSelfDisplay();
           this.broadcastProfileUpdate();
+        }
+      });
+    }
+
+    if (this.landingRoomName) {
+      this.landingRoomName.value = this.currentRoom;
+      this.landingRoomName.addEventListener('change', async () => {
+        const roomVal = this.landingRoomName.value.trim();
+        if (roomVal) {
+          this.updateRoomDisplay(roomVal);
+          try {
+            await fetch('/api/room/settings', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ room: this.currentRoom })
+            });
+          } catch (_) { }
         }
       });
     }
@@ -406,6 +457,13 @@ class GrafanaWebClient {
             localStorage.setItem('Grafana_display_name', val);
             this.updateSelfDisplay();
             this.broadcastProfileUpdate();
+          }
+        }
+        if (this.landingRoomName) {
+          const roomVal = this.landingRoomName.value.trim();
+          if (roomVal) {
+            this.updateRoomDisplay(roomVal);
+            this.registerSelfPeer();
           }
         }
         const stage = document.getElementById('stage-section');
@@ -608,7 +666,6 @@ class GrafanaWebClient {
         this.toggleFaceCam(false);
       });
     }
-  }
 
     if (this.btnFaceCam) {
       this.btnFaceCam.addEventListener('click', () => {
@@ -1279,7 +1336,17 @@ class GrafanaWebClient {
     if (this.cmdBtnQuit) {
       this.cmdBtnQuit.addEventListener('click', async () => {
         if (confirm('Shut down the Grafana engine?')) {
-          try { await fetch('/api/quit', { method: 'POST' }); } catch (_) { }
+          const token = localStorage.getItem('Grafana_token') || '';
+          try {
+            const res = await fetch('/api/quit', {
+              method: 'POST',
+              headers: token ? { 'Authorization': `Bearer ${token}` } : {}
+            });
+            if (res.status === 403 || res.status === 401) {
+              alert('Administrator privileges required to shut down the remote server.');
+              return;
+            }
+          } catch (_) { }
           document.body.innerHTML = '<div style="padding:40px; text-align:center; color:#fff;">Engine Terminated.</div>';
         }
       });
@@ -1375,11 +1442,21 @@ class GrafanaWebClient {
         };
 
         try {
-          await fetch('/api/smtp/config', {
+          const token = localStorage.getItem('Grafana_token') || '';
+          const res = await fetch('/api/smtp/config', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+              'Content-Type': 'application/json',
+              ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+            },
             body: JSON.stringify(payload)
           });
+          const data = await res.json();
+          if (!res.ok || data.success === false) {
+            this.smtpLogBox.textContent = data.error || 'Verified host login required to save mail settings.';
+            alert(data.error || 'Please sign in with a verified host account to update mail settings.');
+            return;
+          }
           this.smtpLogBox.textContent = 'Mail settings saved successfully.';
           this.logTerminal('Mail settings saved', 'success');
           if (this.smtpBadge) this.smtpBadge.textContent = 'Invites: Ready';
@@ -1411,7 +1488,7 @@ class GrafanaWebClient {
               'Content-Type': 'application/json',
               'Authorization': `Bearer ${token}`
             },
-            body: JSON.stringify({ to, name, note, token })
+            body: JSON.stringify({ to, name, note, room: this.currentRoom, token })
           });
           const data = await res.json();
           if (data.success) {
@@ -1667,9 +1744,11 @@ class GrafanaWebClient {
       });
       const data = await res.json();
       if (data.logged_in && data.user) {
+        localStorage.setItem('Grafana_token_expires_at', String(data.token_expires_at || 0));
         this.updateAuthUI(data.user);
       } else {
         localStorage.removeItem('Grafana_token');
+        localStorage.removeItem('Grafana_token_expires_at');
         this.updateAuthUI(null);
       }
     } catch (_) {
@@ -1770,8 +1849,10 @@ class GrafanaWebClient {
 
       if (data.success && data.token) {
         localStorage.setItem('Grafana_token', data.token);
+        localStorage.setItem('Grafana_token_expires_at', String(data.token_expires_at || 0));
         if (statusElem) statusElem.textContent = 'Login successful!';
         this.checkAuthStatus();
+        this.registerSelfPeer();
         this.logTerminal(`Signed in as ${data.user.username}`, 'success');
       } else if (data.requires_verification) {
         if (statusElem) statusElem.textContent = data.error || 'Email confirmation required.';
@@ -1880,8 +1961,10 @@ class GrafanaWebClient {
 
       if (data.success && data.token) {
         localStorage.setItem('Grafana_token', data.token);
+        localStorage.setItem('Grafana_token_expires_at', String(data.token_expires_at || 0));
         if (statusElem) statusElem.textContent = 'Email confirmed! Host privileges unlocked.';
         this.checkAuthStatus();
+        this.registerSelfPeer();
         this.logTerminal(`Host verified: ${email}`, 'success');
         alert('Your email has been confirmed. You now have host privileges to dispatch email invitations.');
       } else {
@@ -1908,6 +1991,8 @@ class GrafanaWebClient {
       } catch (_) { }
     }
     localStorage.removeItem('Grafana_token');
+    localStorage.removeItem('Grafana_token_expires_at');
+    this.registerSelfPeer();
     this.updateAuthUI(null);
     this.logTerminal('Signed out of host account.', 'info');
   }
@@ -1937,7 +2022,7 @@ class GrafanaWebClient {
   async triggerCloudSync() {
     const token = localStorage.getItem('Grafana_token');
     const syncStatusBox = document.getElementById('sync-status-box');
-    const btnSync = document.getElementById('btn-cloud-sync-now');
+    const btnSync = document.getElementById('btn-trigger-cloud-sync') || document.getElementById('btn-cloud-sync-now');
 
     if (!token) {
       if (syncStatusBox) syncStatusBox.textContent = 'Host login required to push backup to filefran.safespaceshub.com.';
@@ -1956,7 +2041,7 @@ class GrafanaWebClient {
       device_id: this.myPeerId,
       display_name: this.myDisplayName,
       active_room: this.currentRoom,
-      auto_admit: this.autoAdmitEnabled,
+      auto_admit: this.autoAdmit,
       timestamp: new Date().toISOString(),
       vault: 'https://filefran.safespaceshub.com',
       storage_type: 'Voluntary Cloud Backup'
@@ -1977,12 +2062,16 @@ class GrafanaWebClient {
       const data = await res.json();
       if (data.success) {
         const timeStr = new Date().toLocaleTimeString();
+        const byteCount = data.bytes_synced !== undefined ? data.bytes_synced : JSON.stringify(localData).length;
+        if (this.syncAllowCheckbox) this.syncAllowCheckbox.checked = true;
+        localStorage.setItem('Grafana_cloud_sync', 'true');
+        if (this.headerSyncLabel) this.headerSyncLabel.textContent = 'Cloud Synced';
         if (syncStatusBox) {
-          syncStatusBox.textContent = `Backup secured: ${data.bytes_synced} bytes stored in vault (filefran.safespaceshub.com) at ${timeStr}.`;
+          syncStatusBox.textContent = `Backup secured: ${byteCount} bytes stored in vault (filefran.safespaceshub.com) at ${timeStr}.`;
         }
         const lastSyncDisplay = document.getElementById('sync-last-time-display');
         if (lastSyncDisplay) lastSyncDisplay.textContent = timeStr;
-        this.logTerminal(`Cloud backup synced to filefran.safespaceshub.com (${data.bytes_synced} B)`, 'success');
+        this.logTerminal(`Cloud backup synced to filefran.safespaceshub.com (${byteCount} B)`, 'success');
       } else {
         if (syncStatusBox) syncStatusBox.textContent = data.error || 'Failed to sync with cloud vault.';
       }
@@ -2005,7 +2094,7 @@ class GrafanaWebClient {
         room: this.currentRoom
       },
       settings: {
-        auto_admit: this.autoAdmitEnabled,
+        auto_admit: this.autoAdmit,
         camera_resolution: '720p@30fps'
       },
       storage_policy: 'Local-First Device Storage (Safe Spaces AI Innovation Hub)',
@@ -2033,8 +2122,16 @@ class GrafanaWebClient {
     localStorage.removeItem('Grafana_token');
     localStorage.removeItem('Grafana_user');
     localStorage.removeItem('Grafana_cloud_sync');
+    localStorage.removeItem('Grafana_display_name');
+    localStorage.removeItem('Grafana_avatar_data');
+    localStorage.removeItem('Grafana_room_name');
     localStorage.removeItem('Grafana_profile_name');
     localStorage.removeItem('Grafana_profile_avatar');
+    sessionStorage.removeItem('Grafana_display_name');
+
+    this.myAvatar = '';
+    this.updateSelfDisplay();
+    if (this.syncAllowCheckbox) this.syncAllowCheckbox.checked = false;
 
     const syncStatusBox = document.getElementById('sync-status-box');
     if (syncStatusBox) syncStatusBox.textContent = 'All local data has been purged from this device.';
@@ -2139,10 +2236,12 @@ class GrafanaWebClient {
   }
 
   copyMeetingLink() {
-    let link = this.networkUrl || window.location.href;
+    let base = this.networkUrl || (window.location.origin + window.location.pathname);
     if ((window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') && this.networkUrl) {
-      link = this.networkUrl;
+      base = this.networkUrl;
     }
+    const sep = base.includes('?') ? '&' : '?';
+    const link = `${base}${sep}room=${encodeURIComponent(this.currentRoom || 'Grafana-Secure-Room')}`;
 
     navigator.clipboard.writeText(link).then(() => {
       this.logTerminal(`Meeting link copied: ${link}`, 'success');
@@ -2180,17 +2279,25 @@ class GrafanaWebClient {
 
   async registerSelfPeer() {
     try {
+      const token = localStorage.getItem('Grafana_token') || '';
       const res = await fetch('/api/peers/join', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+        },
         body: JSON.stringify({
           peer_id: this.myPeerId,
           name: this.myDisplayName,
-          avatar: this.myAvatar
+          avatar: this.myAvatar,
+          room: this.currentRoom
         })
       });
       if (res.ok) {
         const data = await res.json();
+        if (data.room) {
+          this.updateRoomDisplay(data.room);
+        }
         if (data.status === 'waiting') {
           this.userStatus = 'waiting';
           if (this.waitingModal) this.waitingModal.style.display = 'flex';
@@ -2199,7 +2306,7 @@ class GrafanaWebClient {
           if (this.waitingModal) this.waitingModal.style.display = 'none';
         }
       }
-      this.logTerminal(`Joined room as: ${this.myDisplayName}`, 'success');
+      this.logTerminal(`Joined room as: ${this.myDisplayName}${token ? ' (identity verification requested)' : ' (guest)'}`, 'success');
     } catch (_) { }
   }
 
@@ -2219,6 +2326,10 @@ class GrafanaWebClient {
       if (!res.ok) return;
       const data = await res.json();
       const peers = data.peers || [];
+
+      if (data.room && data.room !== this.currentRoom) {
+        this.updateRoomDisplay(data.room);
+      }
 
       if (data.auto_admit !== undefined && data.auto_admit !== this.autoAdmit) {
         this.autoAdmit = data.auto_admit;
@@ -2480,9 +2591,10 @@ class GrafanaWebClient {
             <div>
               <div class="peer-row-name">${p.name || 'Participant'} ${p.is_self ? '<span style="color:#00f2fe; font-size:11px;">(You)</span>' : ''}</div>
               <div class="peer-row-id">ID: ${p.id}</div>
+              <div class="peer-row-id">Identity: ${p.verification === 'verified' ? 'Verified account' : 'Guest / unverified'}${p.token_expires_at ? ` · Session expires ${new Date(p.token_expires_at * 1000).toLocaleTimeString()}` : ''}</div>
             </div>
             <div style="display:flex; align-items:center; gap:8px;">
-              <span style="font-size:11px; color:#10b981;">Online</span>
+              <span style="font-size:11px; color:${p.verification === 'verified' ? '#10b981' : '#f59e0b'};">${p.verification === 'verified' ? 'Verified' : 'Guest'}</span>
             </div>
           </div>
         `).join('');
@@ -2752,8 +2864,23 @@ class GrafanaWebClient {
       if (timerElem) timerElem.textContent = `${h}:${m}:${s}`;
     }, 1000);
   }
+  async start() {
+    this.initProfile();
+    this.initEventListeners();
+    this.initFaceCamDrag();
+    this.initAntiCaptureGuard();
+    this.initCommandCenter();
+    this.initSmtpDispatcher();
+    this.initPeersModal();
+    this.initAuthAndStorageSystem();
+    this.initCallTimer();
+    this.fetchNetworkInfo();
+    await this.initHardwareMedia();
+    await this.initPeerSync();
+  }
 }
 
 document.addEventListener('DOMContentLoaded', () => {
   window.GrafanaApp = new GrafanaWebClient();
+  window.GrafanaApp.start();
 });

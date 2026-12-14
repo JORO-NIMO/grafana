@@ -3,7 +3,7 @@
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Instant;
 
-use crate::consensus::{ConsentState, ConsensusEngine, RecordingType};
+use crate::consensus::{ConsensusEngine, ConsentState, RecordingType};
 use crate::error::{GrafanaError, GrafanaResult};
 use crate::media::*;
 use crate::net::NetTransport;
@@ -13,16 +13,25 @@ use crate::recorder::LocalRecorder;
 
 #[derive(Default)]
 pub struct EngineCallbacks {
-    pub on_peer_joined: Option<Box<dyn Fn(&PeerInfo) + Send + Sync>>,
-    pub on_peer_left: Option<Box<dyn Fn(&str, &str) + Send + Sync>>,
-    pub on_track_published: Option<Box<dyn Fn(&str, TrackType, u32) + Send + Sync>>,
-    pub on_track_unpublished: Option<Box<dyn Fn(&str, TrackType, u32) + Send + Sync>>,
-    pub on_recording_consent_requested: Option<Box<dyn Fn(u32, &str, RecordingType) + Send + Sync>>,
-    pub on_recording_vote_update: Option<Box<dyn Fn(u32, u32, u32) + Send + Sync>>,
-    pub on_recording_state_changed: Option<Box<dyn Fn(u32, ConsentState, &str) + Send + Sync>>,
-    pub on_presentation_event: Option<Box<dyn Fn(&str, &PresentationEvent) + Send + Sync>>,
-    pub on_connection_state: Option<Box<dyn Fn(bool, &str) + Send + Sync>>,
+    pub on_peer_joined: Option<PeerJoinedCallback>,
+    pub on_peer_left: Option<PeerLeftCallback>,
+    pub on_track_published: Option<TrackCallback>,
+    pub on_track_unpublished: Option<TrackCallback>,
+    pub on_recording_consent_requested: Option<ConsentRequestedCallback>,
+    pub on_recording_vote_update: Option<VoteUpdateCallback>,
+    pub on_recording_state_changed: Option<RecordingStateChangedCallback>,
+    pub on_presentation_event: Option<PresentationEventCallback>,
+    pub on_connection_state: Option<ConnectionStateCallback>,
 }
+
+type PeerJoinedCallback = Box<dyn Fn(&PeerInfo) + Send + Sync>;
+type PeerLeftCallback = Box<dyn Fn(&str, &str) + Send + Sync>;
+type TrackCallback = Box<dyn Fn(&str, TrackType, u32) + Send + Sync>;
+type ConsentRequestedCallback = Box<dyn Fn(u32, &str, RecordingType) + Send + Sync>;
+type VoteUpdateCallback = Box<dyn Fn(u32, u32, u32) + Send + Sync>;
+type RecordingStateChangedCallback = Box<dyn Fn(u32, ConsentState, &str) + Send + Sync>;
+type PresentationEventCallback = Box<dyn Fn(&str, &PresentationEvent) + Send + Sync>;
+type ConnectionStateCallback = Box<dyn Fn(bool, &str) + Send + Sync>;
 
 #[derive(Debug, Clone)]
 pub struct EngineConfig {
@@ -91,7 +100,8 @@ impl GrafanaEngine {
             return Err(GrafanaError::AlreadyInRoom);
         }
 
-        self.net.init(&self.config.relay_host, self.config.relay_port)?;
+        self.net
+            .init(&self.config.relay_host, self.config.relay_port)?;
 
         self.room_id = room_id.to_string();
         self.self_peer_id = self_peer_id.to_string();
@@ -165,12 +175,9 @@ impl GrafanaEngine {
 
         // 2. Periodic heartbeat every 3 seconds
         if self.last_heartbeat_sent.elapsed().as_secs() >= 3 {
-            let _ = self.net.send(
-                &self.room_id,
-                &self.self_peer_id,
-                GRAFANA_OP_HEARTBEAT,
-                &[],
-            );
+            let _ = self
+                .net
+                .send(&self.room_id, &self.self_peer_id, GRAFANA_OP_HEARTBEAT, &[]);
             self.last_heartbeat_sent = Instant::now();
         }
 
@@ -326,7 +333,9 @@ impl GrafanaEngine {
                         let _ = self.recorder.stop();
                         eprintln!("[ANTI-CAPTURE GUARD] Video capture halted: Unanimous consent is not active.");
                     } else {
-                        let _ = self.recorder.write_video_frame(payload, 1280, 720, hdr.timestamp_ms);
+                        let _ =
+                            self.recorder
+                                .write_video_frame(payload, 1280, 720, hdr.timestamp_ms);
                     }
                 }
             }
@@ -338,9 +347,10 @@ impl GrafanaEngine {
                         let _ = self.recorder.stop();
                         eprintln!("[ANTI-CAPTURE GUARD] Audio capture halted: Unanimous consent is not active.");
                     } else {
-                        let samples: Vec<i16> = payload
-                            .chunks_exact(2)
-                            .map(|c| i16::from_le_bytes([c[0], c[1]]))
+                        let (sample_bytes, _) = payload.as_chunks::<2>();
+                        let samples: Vec<i16> = sample_bytes
+                            .iter()
+                            .map(|bytes| i16::from_le_bytes(*bytes))
                             .collect();
                         let _ = self.recorder.write_audio_samples(&samples);
                     }
@@ -386,9 +396,9 @@ impl GrafanaEngine {
         }
 
         let total = self.peers.active_count() as u32;
-        let (ballot_id, state) =
-            self.consensus
-                .start_ballot(&self.self_peer_id, rec_type, total);
+        let (ballot_id, state) = self
+            .consensus
+            .start_ballot(&self.self_peer_id, rec_type, total);
 
         if state == ConsentState::Requested {
             let req_pkt = PktConsentReq {
@@ -610,6 +620,35 @@ impl GrafanaEngine {
             &ev.serialize(),
         );
         Ok(tid)
+    }
+
+    /// Advance presentation slide by 1 (wrapping around total slides).
+    pub fn next_presentation_slide(&mut self) -> GrafanaResult<(u32, u32)> {
+        if !self.presentation.is_presenting || self.presentation.total_slides == 0 {
+            return Err(GrafanaError::InvalidParam);
+        }
+        let next = if self.presentation.current_slide >= self.presentation.total_slides {
+            1
+        } else {
+            self.presentation.current_slide + 1
+        };
+        self.presentation.current_slide = next;
+
+        let ev = PktPresentation {
+            event_type: PresEventType::SlideChange as u8,
+            current_slide: next,
+            total_slides: self.presentation.total_slides,
+            pointer_x: self.presentation.pointer_x,
+            pointer_y: self.presentation.pointer_y,
+            color_hex: self.presentation.color_hex,
+        };
+        let _ = self.net.send(
+            &self.room_id,
+            &self.self_peer_id,
+            GRAFANA_OP_PRES_EVENT,
+            &ev.serialize(),
+        );
+        Ok((next, self.presentation.total_slides))
     }
 
     /// Stop presentation mode.

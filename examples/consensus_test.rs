@@ -47,13 +47,18 @@ fn main() {
             cs_clone.fetch_add(1, Ordering::SeqCst);
         })),
         on_peer_joined: Some(Box::new(|peer| {
-            println!("[CALLBACK] Peer joined: {} ({})", peer.display_name, peer.peer_id);
+            println!(
+                "[CALLBACK] Peer joined: {} ({})",
+                peer.display_name, peer.peer_id
+            );
         })),
         ..Default::default()
     };
 
-    let mut config = EngineConfig::default();
-    config.relay_port = 8765;
+    let config = EngineConfig {
+        relay_port: 8765,
+        ..EngineConfig::default()
+    };
     let mut alice = GrafanaEngine::new(config, callbacks);
 
     // Alice joins room
@@ -92,9 +97,7 @@ fn main() {
         .send_audio_frame(1, &aframe)
         .expect("Should send audio frame");
 
-    alice
-        .stop_recording()
-        .expect("Should stop local recording");
+    alice.stop_recording().expect("Should stop local recording");
     assert!(!alice.recorder.is_recording);
     println!("-> Local recording stopped safely and WAV header finalized.");
 
@@ -107,10 +110,12 @@ fn main() {
         100,
         "Room_Alpha99",
         "peer_bob",
-        3,
-        0,
-        1,
-        0,
+        PacketChunk {
+            payload_len: 3,
+            chunk_idx: 0,
+            total_chunks: 1,
+            checksum: 0,
+        },
     );
     alice.handle_packet(&bob_join_hdr, b"Bob");
 
@@ -120,10 +125,12 @@ fn main() {
         101,
         "Room_Alpha99",
         "peer_charlie",
-        7,
-        0,
-        1,
-        0,
+        PacketChunk {
+            payload_len: 7,
+            chunk_idx: 0,
+            total_chunks: 1,
+            checksum: 0,
+        },
     );
     alice.handle_packet(&charlie_join_hdr, b"Charlie");
 
@@ -160,10 +167,12 @@ fn main() {
         105,
         "Room_Alpha99",
         "peer_bob",
-        PktConsentVote::SIZE as u16,
-        0,
-        1,
-        0,
+        PacketChunk {
+            payload_len: PktConsentVote::SIZE as u16,
+            chunk_idx: 0,
+            total_chunks: 1,
+            checksum: 0,
+        },
     );
     alice.handle_packet(&v1_hdr, &v1.serialize());
 
@@ -180,17 +189,16 @@ fn main() {
         106,
         "Room_Alpha99",
         "peer_charlie",
-        PktConsentVote::SIZE as u16,
-        0,
-        1,
-        0,
+        PacketChunk {
+            payload_len: PktConsentVote::SIZE as u16,
+            chunk_idx: 0,
+            total_chunks: 1,
+            checksum: 0,
+        },
     );
     alice.handle_packet(&v2_hdr, &v2.serialize());
 
-    assert_eq!(
-        alice.consensus.current_ballot.state,
-        ConsentState::Rejected
-    );
+    assert_eq!(alice.consensus.current_ballot.state, ConsentState::Rejected);
     let vetoed_res = alice.start_recording(ballot_multi, "unauthorized.mp4");
     assert_eq!(vetoed_res.err(), Some(GrafanaError::ConsentDenied));
     println!("-> VERIFIED: Single participant veto successfully REJECTED recording!");
@@ -241,10 +249,12 @@ fn main() {
         200,
         "Room_Alpha99",
         "peer_bob",
-        PktConsentRevoke::SIZE as u16,
-        0,
-        1,
-        0,
+        PacketChunk {
+            payload_len: PktConsentRevoke::SIZE as u16,
+            chunk_idx: 0,
+            total_chunks: 1,
+            checksum: 0,
+        },
     );
     alice.handle_packet(&rev_hdr, &rev.serialize());
 

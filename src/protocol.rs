@@ -64,6 +64,15 @@ pub struct NetPacketHeader {
     pub checksum: u32,
 }
 
+/// Fragment metadata for a payload carried by a network packet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PacketChunk {
+    pub payload_len: u16,
+    pub chunk_idx: u16,
+    pub total_chunks: u16,
+    pub checksum: u32,
+}
+
 impl NetPacketHeader {
     pub fn new(
         opcode: u8,
@@ -71,10 +80,7 @@ impl NetPacketHeader {
         timestamp_ms: u32,
         room_id: &str,
         sender_id: &str,
-        payload_len: u16,
-        chunk_idx: u16,
-        total_chunks: u16,
-        checksum: u32,
+        chunk: PacketChunk,
     ) -> Self {
         Self {
             magic: GRAFANA_MAGIC,
@@ -85,10 +91,10 @@ impl NetPacketHeader {
             timestamp_ms,
             room_id: room_id.to_string(),
             sender_id: sender_id.to_string(),
-            payload_len,
-            chunk_idx,
-            total_chunks,
-            checksum,
+            payload_len: chunk.payload_len,
+            chunk_idx: chunk.chunk_idx,
+            total_chunks: chunk.total_chunks,
+            checksum: chunk.checksum,
         }
     }
 
@@ -198,7 +204,10 @@ impl PktConsentReq {
         let rec_type = buf[4];
         let timeout_sec = u32::from_le_bytes(buf[5..9].try_into().ok()?);
         let id_slice = &buf[9..9 + GRAFANA_MAX_ID_LEN];
-        let id_len = id_slice.iter().position(|&b| b == 0).unwrap_or(GRAFANA_MAX_ID_LEN);
+        let id_len = id_slice
+            .iter()
+            .position(|&b| b == 0)
+            .unwrap_or(GRAFANA_MAX_ID_LEN);
         let requester_id = String::from_utf8_lossy(&id_slice[..id_len]).to_string();
 
         Some(Self {
@@ -238,7 +247,10 @@ impl PktConsentVote {
         let ballot_id = u32::from_le_bytes(buf[0..4].try_into().ok()?);
         let vote = buf[4];
         let id_slice = &buf[5..5 + GRAFANA_MAX_ID_LEN];
-        let id_len = id_slice.iter().position(|&b| b == 0).unwrap_or(GRAFANA_MAX_ID_LEN);
+        let id_len = id_slice
+            .iter()
+            .position(|&b| b == 0)
+            .unwrap_or(GRAFANA_MAX_ID_LEN);
         let voter_id = String::from_utf8_lossy(&id_slice[..id_len]).to_string();
 
         Some(Self {
@@ -274,7 +286,10 @@ impl PktConsentRevoke {
         }
         let ballot_id = u32::from_le_bytes(buf[0..4].try_into().ok()?);
         let id_slice = &buf[4..4 + GRAFANA_MAX_ID_LEN];
-        let id_len = id_slice.iter().position(|&b| b == 0).unwrap_or(GRAFANA_MAX_ID_LEN);
+        let id_len = id_slice
+            .iter()
+            .position(|&b| b == 0)
+            .unwrap_or(GRAFANA_MAX_ID_LEN);
         let revoker_id = String::from_utf8_lossy(&id_slice[..id_len]).to_string();
 
         Some(Self {
@@ -359,10 +374,12 @@ mod tests {
             123456,
             "room-alpha",
             "peer-alice-01",
-            120,
-            1,
-            2,
-            0xDEADBEEF,
+            PacketChunk {
+                payload_len: 120,
+                chunk_idx: 1,
+                total_chunks: 2,
+                checksum: 0xDEADBEEF,
+            },
         );
 
         let mut buf = [0u8; GRAFANA_HEADER_SIZE];

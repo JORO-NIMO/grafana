@@ -1,5 +1,5 @@
 # Multi-Stage Production Build for Safe Spaces AI Innovation Hub Grafana
-FROM rust:1.80-alpine AS builder
+FROM rust:1-alpine AS builder
 
 WORKDIR /usr/src/grafana
 RUN apk add --no-cache musl-dev
@@ -26,6 +26,7 @@ COPY logo.png /app/logo.png
 RUN mkdir -p /app/data
 
 ENV GRAFANA_PORT=7878
-EXPOSE 7878 50000-50100/udp
+ENV GRAFANA_SFU_PORT=8765
+EXPOSE 7878 8765/udp 50000-50100/udp
 
 ENTRYPOINT ["/app/grafana"]

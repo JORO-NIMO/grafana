@@ -1746,7 +1746,7 @@ body {
 .app-footer {
   border-top: 1px solid #e4e4e7;
   background: #ffffff;
-  padding: 64px 24px 48px;
+  padding: 28px 24px;
   width: 100%;
   box-sizing: border-box;
 }
@@ -1757,111 +1757,30 @@ body {
 }
 
 .footer-grid {
-  display: grid;
-  grid-template-columns: 2fr 1fr 1fr 1.2fr;
-  gap: 32px;
-  padding-bottom: 48px;
-  border-bottom: 1px solid #e4e4e7;
+  display: flex;
+  justify-content: center;
+  gap: 64px;
 }
 
 @media (max-width: 900px) {
   .footer-grid {
-    grid-template-columns: 1fr 1fr;
-    gap: 28px;
+    gap: 40px;
   }
 }
 
 @media (max-width: 600px) {
   .footer-grid {
-    grid-template-columns: 1fr;
-    gap: 24px;
+    align-items: center;
+    flex-direction: column;
+    gap: 20px;
+    text-align: center;
   }
-}
-
-.footer-col-brand {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.footer-brand-header {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.footer-logo {
-  height: 32px;
-  width: auto;
-  object-fit: contain;
-  border-radius: 4px;
-}
-
-.footer-brand-title {
-  font-size: 14px;
-  font-weight: 600;
-  color: #09090b;
-  letter-spacing: -0.02em;
-}
-
-.footer-brand-desc {
-  font-size: 12px;
-  line-height: 1.625;
-  color: #71717a;
-  max-width: 380px;
-}
-
-.footer-chapter {
-  margin-top: 2px;
-}
-
-.footer-mono-tag {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 11px;
-  color: #a1a1aa;
-  text-transform: uppercase;
-}
-
-.footer-address-box {
-  background: transparent;
-  border: none;
-  padding: 0;
-  margin-top: 4px;
-}
-
-.footer-address-text {
-  font-size: 11px;
-  line-height: 1.6;
-  color: #a1a1aa;
-}
-
-.footer-map-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  font-weight: 500;
-  color: #3f3f46;
-  text-decoration: none;
-  margin-top: 6px;
-  transition: color 0.15s ease;
-}
-
-.footer-map-link:hover {
-  color: #09090b;
-  text-decoration: underline;
-}
-
-.footer-icon {
-  width: 12px;
-  height: 12px;
-  color: #a1a1aa;
 }
 
 .footer-col {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 
 .footer-heading {
@@ -1873,114 +1792,21 @@ body {
   letter-spacing: 0.06em;
 }
 
-.footer-links {
-  list-style: none;
+.footer-link-list {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.footer-links a {
-  color: #52525b;
-  text-decoration: none;
-  font-size: 12px;
-  transition: color 0.15s ease;
-}
-
-.footer-links a:hover {
-  color: #09090b;
-}
-
-.footer-contact-info {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.footer-contact-link {
-  color: #52525b;
-  text-decoration: none;
-  font-size: 12px;
-  transition: color 0.15s ease;
-}
-
-.footer-contact-link:hover {
-  color: #09090b;
-}
-
-.footer-review-link {
-  color: #2563eb;
-  font-size: 12px;
-  font-weight: 500;
-  text-decoration: none;
-  display: inline-block;
-  padding-top: 4px;
-  transition: color 0.15s ease;
-}
-
-.footer-review-link:hover {
-  color: #1d4ed8;
-  text-decoration: underline;
-}
-
-.footer-channels {
-  margin-top: 10px;
-}
-
-.footer-social-links {
-  display: flex;
-  gap: 12px;
-  margin-top: 6px;
-}
-
-.footer-social-links a {
-  color: #71717a;
-  font-size: 12px;
-  font-weight: 500;
-  text-decoration: none;
-  transition: color 0.15s ease;
-}
-
-.footer-social-links a:hover {
-  color: #09090b;
-}
-
-.footer-bottom {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding-top: 32px;
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 11px;
-  color: #71717a;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 6px 14px;
 }
 
-.footer-copyright {
-  color: #71717a;
-  font-family: 'JetBrains Mono', monospace;
-}
-
-.footer-legal-links {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-family: 'JetBrains Mono', monospace;
-}
-
-.footer-legal-links a {
-  color: #71717a;
+.footer-link-list a {
+  color: #52525b;
   text-decoration: none;
+  font-size: 12px;
   transition: color 0.15s ease;
 }
 
-.footer-legal-links a:hover {
+.footer-link-list a:hover {
   color: #09090b;
-}
-
-.footer-bullet {
-  color: #d4d4d8;
 }
 
 /* Button Loading & Network Feedback */

@@ -23,7 +23,53 @@ use grafana::smtp::SmtpClient;
 const GRAFANA_SFU_PORT: u16 = 8765;
 const GRAFANA_HTTP_PORT: u16 = 7878;
 
+fn launch_browser(http_port: u16) {
+    let url = format!("http://localhost:{}", http_port);
+    #[cfg(target_os = "windows")]
+    {
+        let launched = std::process::Command::new("cmd")
+            .args([
+                "/c",
+                "start",
+                "chrome",
+                "--incognito",
+                "--disable-extensions",
+                &url,
+            ])
+            .spawn()
+            .or_else(|_| {
+                std::process::Command::new("cmd")
+                    .args(["/c", "start", "msedge", "--inprivate", &url])
+                    .spawn()
+            });
+
+        if launched.is_err() {
+            let _ = std::process::Command::new("cmd")
+                .args(["/c", "start", &url])
+                .spawn();
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let _ = std::process::Command::new("open").arg(&url).spawn();
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        if std::env::var("DISPLAY").is_ok() || std::env::var("WAYLAND_DISPLAY").is_ok() {
+            let _ = std::process::Command::new("xdg-open").arg(&url).spawn();
+        }
+    }
+}
+
 fn main() {
+    if std::env::var("ADMIN_PASSWORD")
+        .map(|password| password.trim().is_empty())
+        .unwrap_or(true)
+    {
+        eprintln!("Startup refused: ADMIN_PASSWORD must be set to a non-empty, unique administrator password.");
+        std::process::exit(2);
+    }
+
     println!("=================================================================");
     println!("  GRAFANA ALL-IN-ONE VIDEO CALLING APPLIANCE (Rust Edition v1.2)  ");
     println!("  Zero-Cloud Data | 100% Unanimous Consensus | Pure Memory Mesh  ");
@@ -32,12 +78,24 @@ fn main() {
     let running = Arc::new(AtomicBool::new(true));
     let sfu_packets = Arc::new(AtomicU64::new(0));
 
+    let http_port = std::env::var("GRAFANA_PORT")
+        .ok()
+        .and_then(|p| p.parse::<u16>().ok())
+        .unwrap_or(GRAFANA_HTTP_PORT);
+    let sfu_port = std::env::var("GRAFANA_SFU_PORT")
+        .ok()
+        .and_then(|p| p.parse::<u16>().ok())
+        .unwrap_or(GRAFANA_SFU_PORT);
+
     // 1. Launch In-Memory Stateless SFU Relay Thread (UDP 8765)
-    println!("[1/4] Starting In-Memory Stateless SFU Relay on UDP port {}...", GRAFANA_SFU_PORT);
+    println!(
+        "[1/4] Starting In-Memory Stateless SFU Relay on UDP port {}...",
+        sfu_port
+    );
     let sfu_running = running.clone();
     let sfu_pkts = sfu_packets.clone();
     thread::spawn(move || {
-        let mut relay = StatelessSfuRelay::new(GRAFANA_SFU_PORT);
+        let mut relay = StatelessSfuRelay::new(sfu_port);
         relay.total_packets_forwarded = sfu_pkts;
         if let Err(e) = relay.run_loop(sfu_running) {
             eprintln!("[SFU Relay] Error: {}", e);
@@ -50,7 +108,10 @@ fn main() {
     println!("[2/4] Initializing Core Media Engine...");
     let callbacks = EngineCallbacks {
         on_peer_joined: Some(Box::new(|peer| {
-            println!("\n>>> [PEER JOINED] {} (ID: {})\n> ", peer.display_name, peer.peer_id);
+            println!(
+                "\n>>> [PEER JOINED] {} (ID: {})\n> ",
+                peer.display_name, peer.peer_id
+            );
             let _ = io::stdout().flush();
         })),
         on_peer_left: Some(Box::new(|peer_id, reason| {
@@ -59,7 +120,10 @@ fn main() {
         })),
         on_recording_consent_requested: Some(Box::new(|ballot_id, requester_id, rec_type| {
             println!("\n============================================================");
-            println!(" [CONSENT REQUEST] Peer '{}' wants to record this meeting!", requester_id);
+            println!(
+                " [CONSENT REQUEST] Peer '{}' wants to record this meeting!",
+                requester_id
+            );
             println!(" Ballot ID: #{}", ballot_id);
             println!(" Recording Type: {:?}", rec_type);
             println!(" Consensus Rule: 100% Unanimous Agreement Required.");
@@ -68,13 +132,19 @@ fn main() {
             let _ = io::stdout().flush();
         })),
         on_recording_vote_update: Some(Box::new(|ballot_id, votes_granted, votes_total| {
-            println!("\n[VOTE TALLY] Ballot #{}: {} of {} accepted.\n> ", ballot_id, votes_granted, votes_total);
+            println!(
+                "\n[VOTE TALLY] Ballot #{}: {} of {} accepted.\n> ",
+                ballot_id, votes_granted, votes_total
+            );
             let _ = io::stdout().flush();
         })),
         on_recording_state_changed: Some(Box::new(|ballot_id, state, peer_id| {
             match state {
                 ConsentState::UnanimousOk => {
-                    println!("\n[CONSENT GRANTED] 100% approved! '{}' may now record locally.\n> ", peer_id);
+                    println!(
+                        "\n[CONSENT GRANTED] 100% approved! '{}' may now record locally.\n> ",
+                        peer_id
+                    );
                 }
                 ConsentState::Rejected => {
                     println!("\n[CONSENT REJECTED] Veto cast. Recording is blocked.\n> ");
@@ -95,11 +165,21 @@ fn main() {
         ..Default::default()
     };
 
-    let mut config = EngineConfig::default();
-    config.relay_port = GRAFANA_SFU_PORT;
+    let config = EngineConfig {
+        relay_port: sfu_port,
+        ..EngineConfig::default()
+    };
     let engine = Arc::new(Mutex::new(GrafanaEngine::new(config, callbacks)));
 
-    let random_id = format!("host_{}", (std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() % 9000) + 1000);
+    let random_id = format!(
+        "host_{}",
+        (std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis()
+            % 9000)
+            + 1000
+    );
     {
         let mut eng = engine.lock().unwrap();
         if let Err(e) = eng.join_room("Grafana-Secure-Room", &random_id, "Host User") {
@@ -108,11 +188,14 @@ fn main() {
     }
 
     // 3. Launch Embedded Web UI Server (TCP 7878)
-    println!("[3/4] Starting Embedded WebRTC UI Server on http://localhost:{}...", GRAFANA_HTTP_PORT);
+    println!(
+        "[3/4] Starting Embedded WebRTC UI Server on http://localhost:{}...",
+        http_port
+    );
     let signal_hub = Arc::new(Mutex::new(grafana::http::SignalHub::default()));
     let auth_registry = Arc::new(Mutex::new(grafana::auth::AuthRegistry::new()));
     let http_config = HttpServerConfig {
-        port: GRAFANA_HTTP_PORT,
+        port: http_port,
         sfu_packets: sfu_packets.clone(),
         running: running.clone(),
         smtp_client: smtp_client.clone(),
@@ -137,32 +220,15 @@ fn main() {
 
     // 4. Auto-launch the web UI in default browser
     println!("[4/4] Launching Web Interface in default browser...");
-    #[cfg(target_os = "windows")]
-    {
-        let url = "http://localhost:7878";
-        let launched = std::process::Command::new("cmd")
-            .args(["/c", "start", "chrome", "--incognito", "--disable-extensions", url])
-            .spawn()
-            .or_else(|_| {
-                std::process::Command::new("cmd")
-                    .args(["/c", "start", "msedge", "--inprivate", url])
-                    .spawn()
-            });
-
-        if launched.is_err() {
-            let _ = std::process::Command::new("cmd")
-                .args(["/c", "start", url])
-                .spawn();
-        }
-    }
+    launch_browser(http_port);
 
     let lan_ip = grafana::http::detect_lan_ip();
-    let shareable_url = grafana::http::get_shareable_url(GRAFANA_HTTP_PORT);
+    let shareable_url = grafana::http::get_shareable_url(http_port);
 
     println!("\n>>> Grafana (Rust Edition) is LIVE!");
-    println!(">>> Web UI (Local):        http://localhost:{}", GRAFANA_HTTP_PORT);
+    println!(">>> Web UI (Local):        http://localhost:{}", http_port);
     println!(">>> Shareable Network URL: {}", shareable_url);
-    println!(">>> UDP Relay (LAN):       {}:{}", lan_ip, GRAFANA_SFU_PORT);
+    println!(">>> UDP Relay (LAN):       {}:{}", lan_ip, sfu_port);
     println!(">>> Ephemeral Room:        'Grafana-Secure-Room' (Zero Cloud Retention)\n");
 
     println!("Available Console Commands:");
@@ -174,7 +240,10 @@ fn main() {
     println!("  deny         - Vote NO (Veto) on pending ballot");
     println!("  revoke       - Revoke consent mid-call (emergency halt)");
     println!("  screen       - Toggle native screen sharing");
+    println!("  present      - Toggle synchronized presentation mode (10 slides)");
+    println!("  next         - Advance presentation slide");
     println!("  stats        - Show relay in-memory packet throughput");
+    println!("  open         - Re-open the WebRTC interface in the browser");
     println!("  quit         - Exit and terminate Grafana\n");
 
     print!("> ");
@@ -183,6 +252,7 @@ fn main() {
     let stdin = io::stdin();
     let mut my_ballot = 0u32;
     let mut screen_track = 0u32;
+    let mut pres_track = 0u32;
 
     for line in stdin.lock().lines() {
         let cmd = match line {
@@ -218,20 +288,31 @@ fn main() {
                 match eng.request_recording_consent(rtype) {
                     Ok((bid, _)) => {
                         my_ballot = bid;
-                        println!("Ballot #{} initiated. Waiting for 100% unanimous consent...", bid);
+                        println!(
+                            "Ballot #{} initiated. Waiting for 100% unanimous consent...",
+                            bid
+                        );
                     }
                     Err(e) => println!("Error requesting recording: {}", e),
                 }
             }
             "accept" => {
                 let mut eng = engine.lock().unwrap();
-                let bid = if my_ballot > 0 { my_ballot } else { eng.consensus.current_ballot.ballot_id };
+                let bid = if my_ballot > 0 {
+                    my_ballot
+                } else {
+                    eng.consensus.current_ballot.ballot_id
+                };
                 let _ = eng.cast_vote(bid, true);
                 println!("Voted: ACCEPT (YES)");
             }
             "deny" => {
                 let mut eng = engine.lock().unwrap();
-                let bid = if my_ballot > 0 { my_ballot } else { eng.consensus.current_ballot.ballot_id };
+                let bid = if my_ballot > 0 {
+                    my_ballot
+                } else {
+                    eng.consensus.current_ballot.ballot_id
+                };
                 let _ = eng.cast_vote(bid, false);
                 println!("Voted: DENY (VETO)");
             }
@@ -252,7 +333,11 @@ fn main() {
             }
             "revoke" => {
                 let mut eng = engine.lock().unwrap();
-                let bid = if my_ballot > 0 { my_ballot } else { eng.consensus.current_ballot.ballot_id };
+                let bid = if my_ballot > 0 {
+                    my_ballot
+                } else {
+                    eng.consensus.current_ballot.ballot_id
+                };
                 let _ = eng.revoke_consent(bid);
                 println!("Revocation broadcast! Any ongoing recording has been terminated.");
             }
@@ -273,13 +358,48 @@ fn main() {
                 }
             }
 
+            "present" => {
+                let mut eng = engine.lock().unwrap();
+                if pres_track == 0 {
+                    match eng.start_presentation(10) {
+                        Ok(tid) => {
+                            pres_track = tid;
+                            println!("Presentation mode started (Slide 1 of 10, Track #{})", tid);
+                        }
+                        Err(e) => println!("Presentation error: {}", e),
+                    }
+                } else {
+                    let _ = eng.stop_presentation(pres_track);
+                    println!("Presentation mode stopped.");
+                    pres_track = 0;
+                }
+            }
+            "next" => {
+                let mut eng = engine.lock().unwrap();
+                match eng.next_presentation_slide() {
+                    Ok((slide, total)) => {
+                        println!("Advanced presentation to Slide {} of {}", slide, total)
+                    }
+                    Err(_) => println!("Presentation is not active. Run 'present' first."),
+                }
+            }
+            "open" => {
+                launch_browser(http_port);
+                println!(
+                    "Launched http://localhost:{} in default browser.",
+                    http_port
+                );
+            }
             "stats" => {
                 let count = sfu_packets.load(Ordering::Relaxed);
-                println!("Relay Stats: {} in-memory packets routed (0 bytes on server disk)", count);
+                println!(
+                    "Relay Stats: {} in-memory packets routed (0 bytes on server disk)",
+                    count
+                );
             }
 
             other => {
-                println!("Unknown command '{}'. Try: peers, record, accept, deny, startrec, stoprec, screen, stats, quit", other);
+                println!("Unknown command '{}'. Try: peers, record, accept, deny, startrec, stoprec, revoke, screen, present, next, stats, open, quit", other);
             }
         }
 

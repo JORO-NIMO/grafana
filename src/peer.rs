@@ -14,6 +14,8 @@ pub struct PeerInfo {
     pub has_screen: bool,
     pub has_presentation: bool,
     pub has_granted_recording: bool,
+    pub verification_status: String,
+    pub session_expires_at: Option<u64>,
     pub join_timestamp_sec: u32,
     pub last_heartbeat_ms: u32,
 }
@@ -39,6 +41,8 @@ impl PeerInfo {
             has_screen: false,
             has_presentation: false,
             has_granted_recording: false,
+            verification_status: "guest".to_string(),
+            session_expires_at: None,
             join_timestamp_sec: now_sec,
             last_heartbeat_ms: now_ms,
         }
@@ -160,6 +164,18 @@ impl PeerRegistry {
             true
         } else {
             false
+        }
+    }
+
+    pub fn set_verification(
+        &mut self,
+        peer_id: &str,
+        verified: bool,
+        session_expires_at: Option<u64>,
+    ) {
+        if let Some(node) = self.peers.get_mut(peer_id) {
+            node.info.verification_status = if verified { "verified" } else { "guest" }.to_string();
+            node.info.session_expires_at = session_expires_at;
         }
     }
 

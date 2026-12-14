@@ -85,9 +85,14 @@ When started, `grafana` automatically:
 3. Auto-opens the interface in your browser (`http://localhost:7878`).
 4. Starts the interactive desktop console in your terminal.
 
-Default administrator credentials:
-- **Username / Email:** `admin@safespaceshub.com`
-- **Default Password:** `SafeSpaces2026!` (configurable via `ADMIN_PASSWORD` environment variable)
+Before the first startup, configure a strong administrator password. The application refuses to start without it, and it is never embedded in the source code:
+
+```powershell
+$env:ADMIN_PASSWORD = "use-a-unique-long-random-password"
+cargo run
+```
+
+The initial administrator identity is `admin@safespaceshub.com` (username: `admin`).
 
 ---
 

@@ -67,7 +67,8 @@ sudo ufw allow 587/tcp  # Submission STARTTLS
 sudo ufw allow 465/tcp  # SMTPS
 sudo ufw allow 993/tcp  # IMAPS
 
-# Allow WebRTC SFU Media UDP Ports
+# Allow WebRTC & Stateless SFU Relay UDP Ports
+sudo ufw allow 8765/udp
 sudo ufw allow 50000:50100/udp
 
 # Enable Firewall
@@ -86,6 +87,8 @@ sudo ufw enable
 
 2. Start the stack (Grafana + Stalwart + Caddy):
    ```bash
+   cp .env.example .env
+   # Edit .env and set a strong unique ADMIN_PASSWORD
    docker compose up -d
    ```
 
@@ -124,6 +127,8 @@ If running directly on the host OS:
    Restart=always
    RestartSec=5
    Environment=GRAFANA_PORT=7878
+   Environment=GRAFANA_SFU_PORT=8765
+   Environment=ADMIN_PASSWORD=replace-with-a-unique-long-random-password
    Environment=GRAFANA_PUBLIC_URL=https://grafana.safespaceshub.com
    Environment=GRAFANA_DOMAIN=grafana.safespaceshub.com
    Environment=SMTP_HOST=127.0.0.1
