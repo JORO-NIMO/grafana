@@ -34,7 +34,8 @@ jobs:
           $binary = Get-ChildItem target -Filter grafana.exe -Recurse | Where-Object { $_.FullName -match '\\release\\grafana\.exe$' } | Select-Object -First 1
           if ($null -eq $binary) { throw 'The Windows release binary was not produced.' }
           New-Item -ItemType Directory -Force target/release | Out-Null
-          Copy-Item $binary.FullName target/release/grafana.exe -Force
+          $stagedBinary = Join-Path (Resolve-Path target/release) 'grafana.exe'
+          if ($binary.FullName -ine $stagedBinary) { Copy-Item $binary.FullName $stagedBinary -Force }
           & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" "/DAPP_VERSION=$version" installer/grafana.nsi
       - name: Upload installer artifact
         uses: actions/upload-artifact@v4
