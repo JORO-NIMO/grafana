@@ -94,6 +94,10 @@ cargo run
 
 The initial administrator identity is `admin@safespaceshub.com` (username: `admin`).
 
+### Windows installer
+
+Download `Safe-Spaces-Grafana-Setup-<version>.exe` from the project's GitHub Releases page. The installer places the application and web assets in your user profile and adds a Start Menu shortcut. On launch, the shortcut securely prompts for the administrator password for that session; the installer does not store it.
+
 ---
 
 ## Interactive Console Commands

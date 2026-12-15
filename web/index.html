@@ -30,23 +30,25 @@
         </div>
       </a>
     </div>
-    <!-- Navigation & Room Meta -->
+    <!-- Primary navigation, meeting status, and actions -->
     <div class="room-meta">
-        <nav class="header-nav-links">
-          <a href="#landing-hero" class="nav-link" id="nav-btn-landing">Overview</a>
-          <a href="#stage-section" class="nav-link" id="nav-btn-stage">Stage</a>
-        </nav>
+      <nav class="header-nav-links" aria-label="Primary navigation">
+        <a href="#landing-hero" class="nav-link" id="nav-btn-landing">Overview</a>
+        <a href="#stage-section" class="nav-link" id="nav-btn-stage">Stage</a>
+      </nav>
 
+      <div class="header-status" aria-label="Meeting status">
         <div class="pill" id="room-id-tag">Room: <strong id="room-name-display">Room</strong></div>
         <div class="pill" id="peer-count-tag" style="cursor:pointer;" title="Click to view peers">Peers: <strong
             id="peer-count-val">1</strong></div>
         <div class="pill" id="timer-tag" style="font-family: 'JetBrains Mono', monospace;">00:00:00</div>
+      </div>
 
-        <!-- Top Action Triggers -->
+      <div class="header-actions" aria-label="Meeting actions">
         <button class="pill-btn copy-link-trigger" id="btn-header-copy-link" title="Copy shareable meeting link">
           <span>Copy Link</span>
         </button>
-        <button class="pill-btn" id="btn-header-autoadmit" title="Toggle Auto-Admit for joining participants">
+        <button class="pill-btn secondary-header-action" id="btn-header-autoadmit" title="Toggle Auto-Admit for joining participants">
           <span id="autoadmit-label">Auto Admit: On</span>
         </button>
         <button class="pill-btn" id="btn-header-profile" title="Edit your display name and profile image">
@@ -55,10 +57,10 @@
         <button class="pill-btn" id="btn-header-auth" title="Sign in or view host account">
           <span id="header-auth-label">Sign In</span>
         </button>
-        <button class="pill-btn" id="btn-header-sync" title="Local Data and Voluntary Cloud Backup">
+        <button class="pill-btn secondary-header-action" id="btn-header-sync" title="Local Data and Voluntary Cloud Backup">
           <span id="header-sync-label">Local Data</span>
         </button>
-        <button class="pill-btn" id="btn-header-admin" title="Admin Monitoring Dashboard" style="display:none;">
+        <button class="pill-btn secondary-header-action" id="btn-header-admin" title="Admin Monitoring Dashboard" style="display:none;">
           <span>Admin</span>
         </button>
         <button class="pill-btn command-menu-trigger" id="btn-header-menu" title="Open Command Menu (Ctrl+K)">
@@ -72,6 +74,7 @@
           <span>Enter Stage</span>
         </a>
       </div>
+    </div>
   </header>
 
   <!-- Clean Landing Section for grafana.safespaceshub.com -->
@@ -172,24 +175,6 @@
             Send private meeting links directly through your domain mail server with zero third-party tracking.
           </p>
         </div>
-      </div>
-
-      <!-- Quick External Links Strip -->
-      <div class="landing-links-strip">
-        <span class="strip-label">Safe Spaces Network:</span>
-        <a href="https://safespaceshub.com" target="_blank" rel="noopener noreferrer" class="strip-link">Main Portal</a>
-        <span class="strip-dot">•</span>
-        <a href="https://safespaceshub.com/reviews" target="_blank" rel="noopener noreferrer" class="strip-link">Client
-          Reviews</a>
-        <span class="strip-dot">•</span>
-        <a href="https://github.com/Safe-Spaces-AI" target="_blank" rel="noopener noreferrer"
-          class="strip-link">GitHub</a>
-        <span class="strip-dot">•</span>
-        <a href="https://x.com/SafeSpacesAIHub" target="_blank" rel="noopener noreferrer" class="strip-link">X /
-          Twitter</a>
-        <span class="strip-dot">•</span>
-        <a href="https://linkedin.com/company/safe-spacesug/" target="_blank" rel="noopener noreferrer"
-          class="strip-link">LinkedIn</a>
       </div>
 
     </div>

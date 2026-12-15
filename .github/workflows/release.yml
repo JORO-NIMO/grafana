@@ -1,0 +1,44 @@
+name: Build and publish release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows-release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.96.0
+        with:
+          targets: x86_64-pc-windows-msvc
+          components: clippy, rustfmt
+      - name: Verify quality gates
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test --all-targets
+      - name: Build Windows release
+        run: cargo build --release --target x86_64-pc-windows-msvc
+      - name: Install NSIS
+        run: choco install nsis --no-progress --yes
+      - name: Create installer
+        shell: pwsh
+        run: |
+          $version = if ('${{ github.ref_type }}' -eq 'tag') { '${{ github.ref_name }}'.TrimStart('v') } else { '1.2.0' }
+          makensis /DAPP_VERSION=$version installer/grafana.nsi
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Safe-Spaces-Grafana-Setup
+          path: target/release/Safe-Spaces-Grafana-Setup-*.exe
+      - name: Publish GitHub release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: target/release/Safe-Spaces-Grafana-Setup-*.exe
