@@ -6,6 +6,10 @@ SetCompressor /SOLID lzma
   !define APP_VERSION "1.2.0"
 !endif
 
+!ifndef BINARY_PATH
+  !define BINARY_PATH "target\release\grafana.exe"
+!endif
+
 !define APP_NAME "Safe Spaces Grafana"
 
 Name "${APP_NAME} ${APP_VERSION}"
@@ -20,7 +24,7 @@ UninstPage instfiles
 
 Section "Install ${APP_NAME}" SEC_MAIN
   SetOutPath "$INSTDIR"
-  File /oname=grafana.exe "target\release\grafana.exe"
+  File /oname=grafana.exe "${BINARY_PATH}"
   File "installer\Launch-Grafana.ps1"
 
   SetOutPath "$INSTDIR\web"

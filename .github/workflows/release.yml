@@ -25,18 +25,17 @@ jobs:
           cargo test --all-targets
       - name: Build Windows release
         run: cargo build --release
+        env:
+          CARGO_TARGET_DIR: target/installer
       - name: Install NSIS
         run: choco install nsis --no-progress --yes
       - name: Create installer
         shell: pwsh
         run: |
           $version = if ('${{ github.ref_type }}' -eq 'tag') { '${{ github.ref_name }}'.TrimStart('v') } else { '1.2.0' }
-          $binary = Get-ChildItem target -Filter grafana.exe -Recurse | Where-Object { $_.FullName -match '\\release\\grafana\.exe$' } | Select-Object -First 1
-          if ($null -eq $binary) { throw 'The Windows release binary was not produced.' }
-          New-Item -ItemType Directory -Force target/release | Out-Null
-          $stagedBinary = Join-Path (Resolve-Path target/release) 'grafana.exe'
-          if ($binary.FullName -ine $stagedBinary) { Copy-Item $binary.FullName $stagedBinary -Force }
-          & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" "/DAPP_VERSION=$version" installer/grafana.nsi
+          $binaryPath = 'target\installer\release\grafana.exe'
+          if (-not (Test-Path $binaryPath)) { throw "The Windows release binary was not produced at $binaryPath." }
+          & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" "/DAPP_VERSION=$version" "/DBINARY_PATH=$binaryPath" installer/grafana.nsi
       - name: Upload installer artifact
         uses: actions/upload-artifact@v4
         with:
