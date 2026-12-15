@@ -1,6 +1,7 @@
 Unicode true
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
+!cd ".."
 
 !ifndef APP_VERSION
   !define APP_VERSION "1.2.0"
