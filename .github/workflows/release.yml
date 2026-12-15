@@ -31,7 +31,7 @@ jobs:
         shell: pwsh
         run: |
           $version = if ('${{ github.ref_type }}' -eq 'tag') { '${{ github.ref_name }}'.TrimStart('v') } else { '1.2.0' }
-          makensis /DAPP_VERSION=$version installer/grafana.nsi
+          & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" "/DAPP_VERSION=$version" installer/grafana.nsi
       - name: Upload installer artifact
         uses: actions/upload-artifact@v4
         with:
