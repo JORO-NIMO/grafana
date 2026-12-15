@@ -40,9 +40,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Safe-Spaces-Grafana-Setup
-          path: target/release/Safe-Spaces-Grafana-Setup-*.exe
+          path: target/installer/release/Safe-Spaces-Grafana-Setup-*.exe
       - name: Publish GitHub release
         if: github.ref_type == 'tag'
         uses: softprops/action-gh-release@v2
         with:
-          files: target/release/Safe-Spaces-Grafana-Setup-*.exe
+          files: target/installer/release/Safe-Spaces-Grafana-Setup-*.exe

@@ -14,7 +14,7 @@ SetCompressor /SOLID lzma
 !define APP_NAME "Safe Spaces Grafana"
 
 Name "${APP_NAME} ${APP_VERSION}"
-OutFile "target\release\Safe-Spaces-Grafana-Setup-${APP_VERSION}.exe"
+OutFile "target\installer\release\Safe-Spaces-Grafana-Setup-${APP_VERSION}.exe"
 InstallDir "$LOCALAPPDATA\SafeSpacesGrafana"
 InstallDirRegKey HKCU "Software\SafeSpacesGrafana" "InstallDir"
 
