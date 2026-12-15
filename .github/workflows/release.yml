@@ -24,7 +24,7 @@ jobs:
           cargo clippy --all-targets -- -D warnings
           cargo test --all-targets
       - name: Build Windows release
-        run: cargo build --release --target x86_64-pc-windows-msvc
+        run: cargo build --release
       - name: Install NSIS
         run: choco install nsis --no-progress --yes
       - name: Create installer
