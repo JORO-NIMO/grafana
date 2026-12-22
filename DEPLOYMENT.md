@@ -81,7 +81,7 @@ sudo ufw enable
 
 1. Clone or copy this repository to your VPS:
    ```bash
-   git clone https://github.com/safespaceshub/grafana.git /opt/safespaces-grafana
+   git clone https://github.com/JORO-NIMO/grafana.git /opt/safespaces-grafana
    cd /opt/safespaces-grafana
    ```
 
@@ -93,10 +93,22 @@ sudo ufw enable
    ```
 
 3. Initialize Stalwart Mail Server:
-   - Access Stalwart Web Admin at `http://<YOUR_VPS_IP>:8080`.
+   - Access Stalwart Web Admin through an SSH tunnel, not a public port:
+     ```bash
+     ssh -L 8080:127.0.0.1:8080 <your-vps-user>@<YOUR_VPS_IP>
+     ```
+     Then open `http://localhost:8080` locally.
    - Complete the setup wizard for domain `safespaceshub.com`.
    - Create the system sender account: `grafana@safespaceshub.com`.
    - Copy the DKIM public key into your DNS TXT record.
+
+4. Confirm the application is healthy:
+   ```bash
+   docker compose ps
+   curl --fail https://grafana.safespaceshub.com/api/health
+   ```
+
+The Compose deployment stores application and mail state in named Docker volumes (`grafana-data`, `stalwart-etc`, and `stalwart-data`). Back up these volumes before upgrades or host changes.
 
 ---
 

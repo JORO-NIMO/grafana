@@ -1,6 +1,6 @@
 //! # Grafana: High-Performance, Privacy-First, Zero-Data Video Calling Engine in Rust
 //!
-//! Production Rust Library API (v1.2.0)
+//! Production Rust Library API (v1.2.1)
 //!
 //! Enforces:
 //! 1. Zero Cloud Data: Stateless UDP routing, zero database, zero server disk caching.
@@ -31,4 +31,4 @@ pub use peer::PeerInfo;
 pub use sfu::StatelessSfuRelay;
 pub use smtp::{SmtpClient, SmtpConfig};
 
-pub const VERSION: &str = "1.2.0";
+pub const VERSION: &str = "1.2.1";

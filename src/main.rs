@@ -218,9 +218,14 @@ fn main() {
         }
     });
 
-    // 4. Auto-launch the web UI in default browser
-    println!("[4/4] Launching Web Interface in default browser...");
-    launch_browser(http_port);
+    // 4. Auto-launch only for interactive desktop use. Containers and servers
+    // must not attempt to spawn a local browser.
+    if std::env::var("GRAFANA_DISABLE_BROWSER").is_err() {
+        println!("[4/4] Launching Web Interface in default browser...");
+        launch_browser(http_port);
+    } else {
+        println!("[4/4] Browser launch disabled by environment.");
+    }
 
     let lan_ip = grafana::http::detect_lan_ip();
     let shareable_url = grafana::http::get_shareable_url(http_port);
@@ -230,6 +235,14 @@ fn main() {
     println!(">>> Shareable Network URL: {}", shareable_url);
     println!(">>> UDP Relay (LAN):       {}:{}", lan_ip, sfu_port);
     println!(">>> Ephemeral Room:        'Grafana-Secure-Room' (Zero Cloud Retention)\n");
+
+    if std::env::var("GRAFANA_NO_CONSOLE").is_ok() {
+        println!("Console input disabled; running as a managed service.");
+        while running.load(Ordering::Relaxed) {
+            thread::sleep(Duration::from_secs(1));
+        }
+        return;
+    }
 
     println!("Available Console Commands:");
     println!("  peers        - List active room participants");

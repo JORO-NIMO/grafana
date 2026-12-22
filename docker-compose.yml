@@ -1,5 +1,3 @@
-version: "3.8"
-
 services:
   # 1. Safe Spaces AI Innovation Hub - Grafana Pure-Rust Engine
   grafana:
@@ -13,27 +11,29 @@ services:
       - "8765:8765/udp"
       - "50000-50100:50000-50100/udp"
     environment:
-      - RUST_LOG=info
-      - GRAFANA_PORT=7878
-      - GRAFANA_SFU_PORT=8765
-      - GRAFANA_PUBLIC_URL=https://grafana.safespaceshub.com
-      - GRAFANA_DOMAIN=grafana.safespaceshub.com
-      - SMTP_HOST=stalwart
-      - SMTP_PORT=25
-      - SMTP_FROM=grafana@safespaceshub.com
-      - SMTP_NAME=Safe Spaces AI Innovation Hub
-      - FILEFRAN_URL=https://filefran.safespaceshub.com/api/v1/vault/sync
-      - ADMIN_PASSWORD=${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in your environment or .env file before starting Grafana}
+      RUST_LOG: ${RUST_LOG:-info}
+      GRAFANA_PORT: ${GRAFANA_PORT:-7878}
+      GRAFANA_SFU_PORT: ${GRAFANA_SFU_PORT:-8765}
+      GRAFANA_PUBLIC_URL: ${GRAFANA_PUBLIC_URL:-https://grafana.safespaceshub.com}
+      GRAFANA_DOMAIN: ${GRAFANA_DOMAIN:-grafana.safespaceshub.com}
+      SMTP_HOST: ${SMTP_HOST:-stalwart}
+      SMTP_PORT: ${SMTP_PORT:-25}
+      SMTP_FROM: ${SMTP_FROM:-grafana@safespaceshub.com}
+      SMTP_NAME: ${SMTP_NAME:-Safe Spaces AI Innovation Hub}
+      FILEFRAN_URL: ${FILEFRAN_URL:-https://filefran.safespaceshub.com/api/v1/vault/sync}
+      GRAFANA_SESSION_TTL_SECONDS: ${GRAFANA_SESSION_TTL_SECONDS:-28800}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in your environment or .env file before starting Grafana}
     volumes:
-      - ./data:/app/data
+      - grafana-data:/app/data
     networks:
       - safespaces-net
 
   # 2. Stalwart Secure All-in-One Mail Server
   # Docs: https://stalw.art/docs/install/requirements/#supported-platforms
   stalwart:
-    image: stalwartlabs/mail-server:latest
+    image: stalwartlabs/stalwart:v1.3.1
     container_name: safespaces-stalwart
+    init: true
     restart: unless-stopped
     ports:
       - "25:25"       # SMTP loopback & inbound
@@ -42,9 +42,8 @@ services:
       - "993:993"     # IMAPS
       - "127.0.0.1:8080:8080" # Web Admin Interface
     volumes:
-      - ./stalwart-data:/opt/stalwart-mail
-    environment:
-      - STALWART_HOST=mail.safespaceshub.com
+      - stalwart-etc:/etc/stalwart
+      - stalwart-data:/var/lib/stalwart
     networks:
       - safespaces-net
 
@@ -64,10 +63,16 @@ services:
     environment:
       - GRAFANA_UPSTREAM=grafana:7878
     depends_on:
-      - grafana
+      grafana:
+        condition: service_healthy
     networks:
       - safespaces-net
 
 networks:
   safespaces-net:
     driver: bridge
+
+volumes:
+  grafana-data:
+  stalwart-etc:
+  stalwart-data:

@@ -17,7 +17,7 @@ fn main() {
     };
 
     println!("=================================================================");
-    println!(" Grafana Stateless SFU Relay Server (Rust Edition v1.2.0)         ");
+    println!(" Grafana Stateless SFU Relay Server (Rust Edition v1.2.1)         ");
     println!(" Zero Cloud Storage | Memory Packet Forwarder | Ephemeral Mesh  ");
     println!(
         " Listening on UDP port: {}                                      ",

@@ -7,7 +7,7 @@ pub fn get_openapi_json() -> &'static str {
   "openapi": "3.1.0",
   "info": {
     "title": "Safe Spaces AI Innovation Hub - Grafana API",
-    "version": "1.2.0",
+    "version": "1.2.1",
     "description": "Production REST and WebRTC Signaling API for Safe Spaces AI Innovation Hub Grafana Conference Platform. Features 100% Unanimous Consent Recording, Zero Cloud Retention, Local Client Encrypted Vault Persistence with optional Safe Spaces Cloud Vault synchronization (filefran.safespaceshub.com), and Stalwart SMTP integration.",
     "contact": {
       "name": "Safe Spaces AI Innovation Hub Support",
@@ -69,7 +69,7 @@ pub fn get_openapi_json() -> &'static str {
                   "status": "healthy",
                   "platform": "Safe Spaces AI Innovation Hub",
                   "service": "Grafana Conference Engine",
-                  "version": "1.2.0",
+                  "version": "1.2.1",
                   "uptime_seconds": 3600,
                   "active_peers": 4,
                   "sfu_packets_routed": 18240,
@@ -98,7 +98,7 @@ pub fn get_openapi_json() -> &'static str {
                   "status": "online",
                   "platform": "Safe Spaces AI Innovation Hub",
                   "engine": "Grafana",
-                  "version": "1.2.0",
+                  "version": "1.2.1",
                   "zero_data": true,
                   "sfu_packets": 18240,
                   "local_ip": "192.168.1.50",
@@ -122,7 +122,7 @@ pub fn get_openapi_json() -> &'static str {
                 "example": {
                   "status": "online",
                   "engine": "Grafana-Rust",
-                  "version": "1.2.0",
+                  "version": "1.2.1",
                   "zero_data": true,
                   "sfu_packets": 18240,
                   "server_disk_writes_bytes": 0,

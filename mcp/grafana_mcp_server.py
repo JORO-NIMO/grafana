@@ -177,7 +177,7 @@ RESOURCES = [
 def http_req(endpoint, method="GET", data=None, token=None):
     url = f"{GRAFANA_BASE_URL}{endpoint}"
     req_token = token or DEFAULT_TOKEN
-    headers = {"Content-Type": "application/json", "User-Agent": "Grafana-MCP-Server/1.2.0"}
+    headers = {"Content-Type": "application/json", "User-Agent": "Grafana-MCP-Server/1.2.1"}
     if req_token:
         headers["Authorization"] = f"Bearer {req_token}"
 
@@ -275,7 +275,7 @@ def main():
                     "protocolVersion": "2024-11-05",
                     "serverInfo": {
                         "name": "safespaces-grafana-mcp",
-                        "version": "1.2.0"
+                        "version": "1.2.1"
                     },
                     "capabilities": {
                         "tools": {},

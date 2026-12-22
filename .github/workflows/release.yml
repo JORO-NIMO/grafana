@@ -10,6 +10,15 @@ permissions:
   contents: write
 
 jobs:
+  container-configuration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Compose configuration
+        run: ADMIN_PASSWORD=ci-validation-only docker compose config --quiet
+      - name: Build production container image
+        run: docker build --tag safespaces-grafana:ci .
+
   windows-release:
     runs-on: windows-latest
     steps:
@@ -32,7 +41,7 @@ jobs:
       - name: Create installer
         shell: pwsh
         run: |
-          $version = if ('${{ github.ref_type }}' -eq 'tag') { '${{ github.ref_name }}'.TrimStart('v') } else { '1.2.0' }
+          $version = if ('${{ github.ref_type }}' -eq 'tag') { '${{ github.ref_name }}'.TrimStart('v') } else { '1.2.1' }
           $binaryPath = 'target\installer\release\grafana.exe'
           if (-not (Test-Path $binaryPath)) { throw "The Windows release binary was not produced at $binaryPath." }
           & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" "/DAPP_VERSION=$version" "/DBINARY_PATH=$binaryPath" installer/grafana.nsi

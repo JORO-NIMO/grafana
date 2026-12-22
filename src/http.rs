@@ -89,7 +89,7 @@ pub fn push_cloud_vault(
     cmd.arg("-s").arg("-S");
     cmd.arg("-X").arg("POST");
     cmd.arg("-H").arg("Content-Type: application/json");
-    cmd.arg("-H").arg("User-Agent: SafeSpaces-Grafana/1.2.0");
+    cmd.arg("-H").arg("User-Agent: SafeSpaces-Grafana/1.2.1");
     cmd.arg("--data-binary")
         .arg(format!("@{}", temp_file_path.display()));
     cmd.arg("--max-time").arg("6");
@@ -294,7 +294,7 @@ impl EmbeddedHttpServer {
                 let network_url = get_shareable_url(config.port);
 
                 let json = format!(
-                    r#"{{"status":"healthy","platform":"Safe Spaces AI Innovation Hub","service":"Grafana Conference Engine","version":"1.2.0","uptime_seconds":{},"active_peers":{},"sfu_packets_routed":{},"vault":{{"storage":"atomic_disk_ledger","file":"data/grafana_vault.json","registered_users":{}}},"smtp":{{"configured":{},"host":"{}","port":{}}},"cloud_sync":{{"destination":"https://filefran.safespaceshub.com/api/v1/vault/sync","mode":"user_opt_in"}},"local_ip":"{}","network_url":"{}"}}"#,
+                    r#"{{"status":"healthy","platform":"Safe Spaces AI Innovation Hub","service":"Grafana Conference Engine","version":"1.2.1","uptime_seconds":{},"active_peers":{},"sfu_packets_routed":{},"vault":{{"storage":"atomic_disk_ledger","file":"data/grafana_vault.json","registered_users":{}}},"smtp":{{"configured":{},"host":"{}","port":{}}},"cloud_sync":{{"destination":"https://filefran.safespaceshub.com/api/v1/vault/sync","mode":"user_opt_in"}},"local_ip":"{}","network_url":"{}"}}"#,
                     uptime,
                     peer_count,
                     sfu_pkts,
@@ -320,7 +320,7 @@ impl EmbeddedHttpServer {
                 let lan_ip = detect_lan_ip();
                 let network_url = get_shareable_url(config.port);
                 let json = format!(
-                    "{{\"status\":\"online\",\"engine\":\"Grafana-Rust\",\"version\":\"1.2.0\",\"zero_data\":true,\"sfu_packets\":{},\"local_ip\":\"{}\",\"network_url\":\"{}\"}}",
+                    "{{\"status\":\"online\",\"engine\":\"Grafana-Rust\",\"version\":\"1.2.1\",\"zero_data\":true,\"sfu_packets\":{},\"local_ip\":\"{}\",\"network_url\":\"{}\"}}",
                     sfu_pkts, lan_ip, network_url
                 );
                 Self::send_response(stream, "200 OK", "application/json", json.as_bytes());
@@ -336,7 +336,7 @@ impl EmbeddedHttpServer {
                 let network_url = get_shareable_url(config.port);
                 let json =
                     format!(
-                    "{{\"status\":\"online\",\"engine\":\"Grafana-Rust\",\"version\":\"1.2.0\",\
+                    "{{\"status\":\"online\",\"engine\":\"Grafana-Rust\",\"version\":\"1.2.1\",\
                      \"zero_data\":true,\"sfu_packets\":{},\"server_disk_writes_bytes\":0,\
                      \"active_rooms\":1,\"active_peers\":{},\
                      \"local_ip\":\"{}\",\"network_url\":\"{}\",\
